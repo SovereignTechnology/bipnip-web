@@ -6,19 +6,22 @@
  * absolute path (`/static/...`) is kept.
  */
 const ALLOWED_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'lightning:', 'nostr:']);
+const SAME_ORIGIN_PROBES = ['https://a.same-origin.invalid', 'https://b.same-origin.invalid'];
 
 export function safeExternalUrl(raw: string | null | undefined): string | undefined {
   if (raw == null) return undefined;
   const trimmed = raw.trim();
   if (trimmed === '') return undefined;
   // A same-origin path the client ships itself (federation.json's `pgp` is
-  // `/static/...`). Resolved against a fixed placeholder base so that
-  // `//host`, `/\host` and tab/newline tricks, which the URL parser turns
-  // into another host, are refused whatever origin the client runs under.
+  // `/static/...`). It must stay on the origin it is resolved against, for
+  // two different placeholder origins: `//host`, `/\host` and tab/newline
+  // tricks, which the URL parser turns into another host, then fail at least
+  // one of them, even when they name a placeholder host themselves.
   if (trimmed.startsWith('/')) {
     try {
-      const base = 'https://same-origin.invalid';
-      return new URL(trimmed, base).origin === base ? trimmed : undefined;
+      return SAME_ORIGIN_PROBES.every((base) => new URL(trimmed, base).origin === base)
+        ? trimmed
+        : undefined;
     } catch {
       return undefined;
     }

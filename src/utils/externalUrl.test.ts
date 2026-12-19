@@ -41,5 +41,10 @@ describe('safeExternalUrl', () => {
     expect(safeExternalUrl('/\\evil.example/x')).toBeUndefined();
     expect(safeExternalUrl('/\t/evil.example/x')).toBeUndefined();
     expect(safeExternalUrl('/\n/evil.example/x')).toBeUndefined();
+    // A path naming a placeholder host itself (CodeRabbit on #7).
+    expect(safeExternalUrl('//same-origin.invalid/x')).toBeUndefined();
+    expect(safeExternalUrl('//a.same-origin.invalid/x')).toBeUndefined();
+    expect(safeExternalUrl('/\\a.same-origin.invalid/x')).toBeUndefined();
+    expect(safeExternalUrl('/\t/b.same-origin.invalid/x')).toBeUndefined();
   });
 });
