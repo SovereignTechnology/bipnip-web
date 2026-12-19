@@ -54,6 +54,7 @@ import LinkIcon from '@mui/icons-material/Link';
 
 import { pn } from '../../utils';
 import { type Contact } from '../../models';
+import { safeExternalUrl } from '../../utils/externalUrl';
 import RobotAvatar from '../RobotAvatar';
 import {
   AmbossIcon,
@@ -136,7 +137,7 @@ const ContactButtons = ({
         </Grid>
       )}
 
-      {pgp && fingerprint && (
+      {safeExternalUrl(pgp) && fingerprint && (
         <Grid>
           <Tooltip
             enterTouchDelay={0}
@@ -146,7 +147,7 @@ const ContactButtons = ({
               (fingerprint.match(/.{1,4}/g) ?? []).join(' ')
             }
           >
-            <IconButton component='a' target='_blank' href={pgp} rel='noreferrer'>
+            <IconButton component='a' target='_blank' href={safeExternalUrl(pgp)} rel='noreferrer'>
               <Key />
             </IconButton>
           </Tooltip>
@@ -208,10 +209,15 @@ const ContactButtons = ({
         </Grid>
       )}
 
-      {website !== undefined && (
+      {safeExternalUrl(website) !== undefined && (
         <Grid>
           <Tooltip enterTouchDelay={0} enterNextDelay={2000} title={t('Website')}>
-            <IconButton component='a' target='_blank' href={website} rel='noreferrer'>
+            <IconButton
+              component='a'
+              target='_blank'
+              href={safeExternalUrl(website)}
+              rel='noreferrer'
+            >
               <Language />
             </IconButton>
           </Tooltip>
@@ -243,10 +249,15 @@ const ContactButtons = ({
         </Grid>
       )}
 
-      {simplex !== undefined && (
+      {safeExternalUrl(simplex) !== undefined && (
         <Grid>
           <Tooltip enterTouchDelay={0} enterNextDelay={2000} title={t('Simplex')}>
-            <IconButton component='a' target='_blank' href={`${simplex}`} rel='noreferrer'>
+            <IconButton
+              component='a'
+              target='_blank'
+              href={safeExternalUrl(simplex)}
+              rel='noreferrer'
+            >
               <SimplexIcon sx={{ width: '0.7em', height: '0.7em' }} />
             </IconButton>
           </Tooltip>
@@ -496,9 +507,11 @@ const CoordinatorDialog = ({ open = false, onClose, shortAlias }: Props): React.
             <ListItemButton
               target='_blank'
               href={
-                (coordinator as unknown as Record<string, Record<string, string>>)[
-                  settings.network ?? 'mainnet'
-                ]?.[settings.selfhostedClient ? 'onion' : origin] ?? ''
+                safeExternalUrl(
+                  (coordinator as unknown as Record<string, Record<string, string>>)[
+                    settings.network ?? 'mainnet'
+                  ]?.[settings.selfhostedClient ? 'onion' : origin],
+                ) ?? '#'
               }
               rel='noreferrer'
             >

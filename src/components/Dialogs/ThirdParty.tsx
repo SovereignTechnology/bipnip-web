@@ -22,6 +22,7 @@ import { systemClient } from '../../services/System';
 import type Coordinator from '../../models/Coordinator.model';
 import { type UseFederationStoreType, FederationContext } from '../../contexts/FederationContext';
 import thirdParties from '../../../static/thirdparties.json';
+import { safeExternalUrl } from '../../utils/externalUrl';
 
 interface Props {
   open: boolean;
@@ -138,10 +139,15 @@ const ContactButtons = ({
         </Grid>
       )}
 
-      {website && (
+      {safeExternalUrl(website) && (
         <Grid>
           <Tooltip enterTouchDelay={0} enterNextDelay={2000} title={t('Website')}>
-            <IconButton component='a' target='_blank' href={website} rel='noreferrer'>
+            <IconButton
+              component='a'
+              target='_blank'
+              href={safeExternalUrl(website)}
+              rel='noreferrer'
+            >
               <Language />
             </IconButton>
           </Tooltip>
@@ -173,10 +179,15 @@ const ContactButtons = ({
         </Grid>
       )}
 
-      {simplex && (
+      {safeExternalUrl(simplex) && (
         <Grid>
           <Tooltip enterTouchDelay={0} enterNextDelay={2000} title={t('Simplex')}>
-            <IconButton component='a' target='_blank' href={`${simplex}`} rel='noreferrer'>
+            <IconButton
+              component='a'
+              target='_blank'
+              href={safeExternalUrl(simplex)}
+              rel='noreferrer'
+            >
               <SimplexIcon sx={{ width: '0.7em', height: '0.7em' }} />
             </IconButton>
           </Tooltip>
