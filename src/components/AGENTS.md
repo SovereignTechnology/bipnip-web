@@ -9,25 +9,26 @@ book), `EncryptedChat` (three transport implementations), `RobotAvatar`, `RobotI
 
 ## Component Map
 
-| Directory / File    | Role                                                                                                                                                                                                                         |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TradeBox/`         | Central trade UI — maps all 19 `Order.Status` values to user-facing prompts and actions                                                                                                                                      |
-| `MakerForm/`        | Order creation form — amount, currency, premium, payment method, duration, bond size; disabled in legacy mode via `useLegacyMode`; calls `garage.makeOrderWithRecovery` (not `slot.makeOrder` directly)                      |
-| `BookTable/`        | Filterable, sortable order book table                                                                                                                                                                                        |
-| `OrderDetails/`     | Order summary card + `TakeButton`                                                                                                                                                                                            |
-| `EncryptedChat/`    | Chat UI — two transport implementations: `EncryptedNostrChat` (NIP-17 gift-wrapped DMs, default for garageKey robots) and `EncryptedApiChat` (REST polling, used for legacy robots and when `settings.connection === 'api'`) |
-| `RobotAvatar/`      | Deterministic robot avatar; `placeholder.json` swapped for `placeholder_highres.json` on Android                                                                                                                             |
-| `RobotInfo/`        | Active order summary shown in robot profile; "One active order #{{orderID}}"                                                                                                                                                 |
-| `FederationTable/`  | Coordinator list table with ratings column, "Verify ratings" button                                                                                                                                                          |
-| `Dialogs/`          | Global confirmation dialogs — `Recovery` (mode-aware: garage key or robot token), `DeleteGarageKeyConfirmation`, `StoreToken`, `Profile`                                                                                     |
-| `HostAlert/`        | Clearnet-use warning suite — `index.tsx`, `SelfhostedAlert.tsx`, `UnsafeAlert.tsx`                                                                                                                                           |
-| `SettingsForm/`     | Settings form shared between BasicMain `SettingsPage` and ProMain `Settings` widget                                                                                                                                          |
-| `Charts/`           | Chart components (used by ProMain `Depth` widget)                                                                                                                                                                            |
-| `DataGrid/`         | Data grid wrapper                                                                                                                                                                                                            |
-| `Map/`              | Leaflet map component for F2F order geolocation picker                                                                                                                                                                       |
-| `PaymentMethods/`   | Payment method icons and display helpers                                                                                                                                                                                     |
-| `Icons/`            | Custom SVG icon components                                                                                                                                                                                                   |
-| `ErrorBoundary.tsx` | React error boundary for uncaught render errors                                                                                                                                                                              |
+| Directory / File    | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TradeBox/`         | Central trade UI — maps all 19 `Order.Status` values to user-facing prompts and actions                                                                                                                                                                                                                                                                                                                                                                                             |
+| `MakerForm/`        | Order creation form — amount, currency, premium, payment method, duration, bond size; disabled in legacy mode via `useLegacyMode`; calls `garage.makeOrderWithRecovery` (not `slot.makeOrder` directly)                                                                                                                                                                                                                                                                             |
+| `BookTable/`        | Filterable, sortable order book table. Footer hosts `RelayStatusChip` (nostr mode only)                                                                                                                                                                                                                                                                                                                                                                                             |
+| `RelayStatusChip/`  | Shared Nostr relay health chip: green = all connected, amber = partial or startup ("Connecting to Nostr relays"), blinking red = zero connected after the pool had connected at least once (`roboPool.hasEverConnected()`), gated on `prefers-reduced-motion`. Self-contained — consumes App/Federation contexts (self-updates even inside memoized slots), renders `null` when `settings.connection !== 'nostr'` or the pool is empty. Used by `BookTable` footer and `ChatHeader` |
+| `OrderDetails/`     | Order summary card + `TakeButton`                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `EncryptedChat/`    | Chat UI — two transport implementations: `EncryptedNostrChat` (NIP-17 gift-wrapped DMs, default for garageKey robots) and `EncryptedApiChat` (REST polling, used for legacy robots and when `settings.connection === 'api'`)                                                                                                                                                                                                                                                        |
+| `RobotAvatar/`      | Deterministic robot avatar; `placeholder.json` swapped for `placeholder_highres.json` on Android                                                                                                                                                                                                                                                                                                                                                                                    |
+| `RobotInfo/`        | Active order summary shown in robot profile; "One active order #{{orderID}}"                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `FederationTable/`  | Coordinator list table with ratings column, "Verify ratings" button                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `Dialogs/`          | Global confirmation dialogs — `Recovery` (mode-aware: garage key or robot token), `DeleteGarageKeyConfirmation`, `StoreToken`, `Profile`                                                                                                                                                                                                                                                                                                                                            |
+| `HostAlert/`        | Clearnet-use warning suite — `index.tsx`, `SelfhostedAlert.tsx`, `UnsafeAlert.tsx`                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `SettingsForm/`     | Settings form shared between BasicMain `SettingsPage` and ProMain `Settings` widget                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `Charts/`           | Chart components (used by ProMain `Depth` widget)                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `DataGrid/`         | Data grid wrapper                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `Map/`              | Leaflet map component for F2F order geolocation picker                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `PaymentMethods/`   | Payment method icons and display helpers                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `Icons/`            | Custom SVG icon components                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `ErrorBoundary.tsx` | React error boundary for uncaught render errors                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 There are **no `TorIndicator/` or `TradeSteps/` directories** — these do not exist.
 `NavBar` lives in `src/basic/NavBar/`, not in `components/`.
@@ -54,6 +55,26 @@ be published in Nostr mode. Flow:
 
 Platform rating (separate from coordinator rating): `rateUserPlatform` in
 `TradeBox/index.tsx` → `POST /api/order/ { action: 'rate_platform', rating }`.
+
+**Dispute statement (`TradeBox/Prompts/Dispute.tsx`):** the statement is clearsign-signed
+with the robot of the order's coordinator (`slot.ensureRobot(federation, shortAlias)`) —
+signing with any other coordinator's robot key fails verification with error 1048.
+Own-message detection during chat-log decryption uses `order.ur_nick` (the same nick the
+chat implementations use), not `slot.nickname`. The chat export is fetched once from
+`/api/chat/` when "Attach chat logs" is checked — messages are always sent to both the
+coordinator REST chat and Nostr, so REST holds the full history; `settings.connection`
+only selects the download view. With the checkbox on, Submit is enabled only when logs
+are actually loaded: on load failure the button stays blocked, with a message telling the
+user to uncheck the box to submit without the attachment. After a submit resolves
+(success or `bad_statement`), the button's spinner must release — success is signalled by
+`order.statement_submitted` (per-request-user field), failure by a non-empty
+`dispute.badStatement`. The payload is built by
+`utils/disputeStatement.ts`, which trims the oldest messages first to the coordinator's
+50,000-char budget — the user is shown counts, never asked to edit the log by hand. Two
+size failures are distinguished at submit: a statement whose own text exceeds the budget
+asks the user to shorten the statement (the only legitimate edit request — the log is
+never hand-edited); when logs are attached but zero messages fit, submit is blocked with
+the same uncheck-the-box message as a failed load.
 
 ## MakerForm
 
@@ -88,7 +109,7 @@ All in `TradeBox/EncryptedChat/`:
 
 Also in `TradeBox/EncryptedChat/`:
 
-- `ChatHeader/` — shared header bar for both implementations
+- `ChatHeader/` — shared header bar for both implementations ("You"/"Peer" status papers + `RelayStatusChip`, which self-hides in API mode)
 - `MessageCard/` — message bubble component
 - `ImageLightbox.tsx` — full-screen image overlay for chat image messages
 - `PrivacyWarningDialog.tsx` — shown before first message, warns about metadata
@@ -190,6 +211,10 @@ tiles with `referrerPolicy: 'no-referrer'` on an `<img>`.
   not assume it is always interactive.
 - `FederationTable`'s "Verify ratings" can freeze the UI for several seconds on Tor — the
   user warning is intentional.
+- **BookTable's `gridComponents` useMemo captures slot components (footer, overlays) in a
+  closure** — any dynamic value a slot renders (e.g. the relay chip counts) must be listed
+  in that memo's dependency array, or the slot renders stale data until remount (values
+  only refresh on tab switch).
 
 ## Constraints
 
