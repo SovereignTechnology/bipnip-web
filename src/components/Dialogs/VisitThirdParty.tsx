@@ -10,6 +10,7 @@ import {
 } from '@mui/material';
 import { type PublicOrder } from '../../models';
 import { NewTabIcon } from '../Icons';
+import { safeExternalUrl } from '../../utils/externalUrl';
 
 interface Props {
   open: boolean;
@@ -25,7 +26,7 @@ const VisitThirdParty = ({ open, onClose, thirdPartyOrder }: Props): React.JSX.E
       <DialogTitle>{t('Open external order')}</DialogTitle>
       <DialogContent>
         <DialogContentText>
-          {thirdPartyOrder?.link
+          {safeExternalUrl(thirdPartyOrder?.link)
             ? t(
                 'This order is not managed by a RoboSats coordinator. Please ensure you are comfortable with the privacy and trust trade-offs. You will open an external link or app',
               )
@@ -43,10 +44,11 @@ const VisitThirdParty = ({ open, onClose, thirdPartyOrder }: Props): React.JSX.E
         >
           {t('Cancel')}
         </Button>
-        {thirdPartyOrder?.link && (
+        {safeExternalUrl(thirdPartyOrder?.link) && (
           <Button
             onClick={() => {
-              if (thirdPartyOrder?.link) window.open(thirdPartyOrder?.link, '_blank')?.focus();
+              const url = safeExternalUrl(thirdPartyOrder?.link);
+              if (url) window.open(url, '_blank', 'noopener,noreferrer')?.focus();
               onClose();
             }}
           >

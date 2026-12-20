@@ -3,6 +3,7 @@
 The web client of [bipnip](https://github.com/SovereignTechnology/bipnip): a fork of the
 [RoboSats](https://github.com/RoboSats/robosats) user interface (its `frontend/` directory, with its
 history). It is not affiliated with the RoboSats project.
+Upstream status: see [bipnip/docs/upstream-watch.md](https://github.com/SovereignTechnology/bipnip/blob/main/docs/upstream-watch.md).
 
 The plan, in order:
 
