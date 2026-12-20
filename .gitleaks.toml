@@ -1,5 +1,5 @@
 # gitleaks config: the default rules plus named exceptions (repo-scan 2026-12, R-15).
-# Each allowlist names its rule AND its files, so a real secret anywhere else still fails the scan.
+# Each allowlist needs its rule AND its files AND the exact value, so a new value in the same files still fails the scan.
 [extend]
 useDefault = true
 
@@ -10,4 +10,10 @@ paths = [
     '''^src/models/__tests__/Garage\.model\.test\.ts$''',
     '''^src/models/__tests__/Slot\.model\.test\.ts$''',
     '''^src/utils/__tests__/garageKey\.test\.ts$''',
+]
+# Only these exact literal values (CodeRabbit asked bipnip-core #12 for value-pinned exceptions).
+condition = "AND"
+regexes = [
+    '''^aQ7wD3pL9xN2vK6mR1tY8sB4cF0hJ5gZ$''',
+    '''^robo180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsg9czpj$''',
 ]
