@@ -39,7 +39,8 @@ request against your limits and asks for confirmation it renders itself before m
 `upstream` is RoboSats (fetch only). Each RoboSats release is brought in by re-running
 `git subtree split --prefix=frontend <release>` on a RoboSats clone and merging the result; the split is
 deterministic, so merges stay clean. The fork point is tag `robosats-v0.8.8-alpha-frontend` (`a06a27e`,
-RoboSats `v0.8.8-alpha`, 2026-11-08).
+RoboSats `v0.8.8-alpha`, 2026-11-08). Merged since: `robosats-v0.8.9-alpha-frontend` (`0819ede`, RoboSats
+`v0.8.9-alpha`, 2026-12-02).
 
 ## License
 
