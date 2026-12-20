@@ -1,0 +1,13 @@
+# gitleaks config: the default rules plus named exceptions (repo-scan 2026-12, R-15).
+# Each allowlist names its rule AND its files, so a real secret anywhere else still fails the scan.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "RoboSats unit tests: the public example garage key from upstream issue #2342, and a test robot token against a mocked coordinator"
+targetRules = ["generic-api-key"]
+paths = [
+    '''^src/models/__tests__/Garage\.model\.test\.ts$''',
+    '''^src/models/__tests__/Slot\.model\.test\.ts$''',
+    '''^src/utils/__tests__/garageKey\.test\.ts$''',
+]
