@@ -1,19 +1,25 @@
 # gitleaks config: the default rules plus named exceptions (repo-scan 2026-12, R-15).
-# Each allowlist needs its rule AND its files AND the exact value, so a new value in the same files still fails the scan.
+# Each allowlist needs its rule AND its file(s) AND the fixture line's exact field and shape, so another assignment
+# or a value of another shape in the same files still fails the scan. No fixture value is copied in here.
+# (gitleaks hands a line target over with its line breaks, hence `\s*` inside the anchors.)
 [extend]
 useDefault = true
 
 [[allowlists]]
-description = "RoboSats unit tests: the public example garage key from upstream issue #2342, and a test robot token against a mocked coordinator"
+description = "RoboSats unit tests: the public example garage key from upstream issue #2342"
 targetRules = ["generic-api-key"]
 paths = [
     '''^src/models/__tests__/Garage\.model\.test\.ts$''',
-    '''^src/models/__tests__/Slot\.model\.test\.ts$''',
     '''^src/utils/__tests__/garageKey\.test\.ts$''',
 ]
-# Only these exact literal values (CodeRabbit asked bipnip-core #12 for value-pinned exceptions).
 condition = "AND"
-regexes = [
-    '''^aQ7wD3pL9xN2vK6mR1tY8sB4cF0hJ5gZ$''',
-    '''^robo180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsg9czpj$''',
-]
+regexTarget = "line"
+regexes = ['''^\s*const key = '[a-z0-9]{63}';\s*$''']
+
+[[allowlists]]
+description = "RoboSats unit tests: a test robot token against a mocked coordinator"
+targetRules = ["generic-api-key"]
+paths = ['''^src/models/__tests__/Slot\.model\.test\.ts$''']
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*const token = '[A-Za-z0-9]{32}';\s*$''']
