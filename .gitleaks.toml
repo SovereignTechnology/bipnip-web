@@ -1,0 +1,27 @@
+# gitleaks config: the default rules plus named exceptions (repo-scan 2026-12, R-15).
+# Each allowlist needs its rule AND its file(s) AND the fixture line's exact field and shape, and each value in it
+# is pinned to the approved fixture value: its exact length and its first and last two characters (only those 4
+# characters are copied here, never a whole value). Another assignment, a same-shape replacement or a new value in
+# the same files still fails the scan.
+# (gitleaks hands a line target over with its line breaks, hence `\s*` inside the anchors.)
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "RoboSats unit tests: the public example garage key from upstream issue #2342"
+targetRules = ["generic-api-key"]
+paths = [
+    '''^src/models/__tests__/Garage\.model\.test\.ts$''',
+    '''^src/utils/__tests__/garageKey\.test\.ts$''',
+]
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*const key = 'ro[a-z0-9]{59}pj';\s*$''']
+
+[[allowlists]]
+description = "RoboSats unit tests: a test robot token against a mocked coordinator"
+targetRules = ["generic-api-key"]
+paths = ['''^src/models/__tests__/Slot\.model\.test\.ts$''']
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*const token = 'aQ[A-Za-z0-9]{28}gZ';\s*$''']
