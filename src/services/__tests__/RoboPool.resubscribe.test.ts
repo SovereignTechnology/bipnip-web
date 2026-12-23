@@ -1,22 +1,27 @@
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools';
 import type { Coordinator, Settings } from '../../models';
-import RoboPool from '../RoboPool';
+import RoboPool, { setFederationPubkeys } from '../RoboPool';
 import { websocketClient, WebsocketState, type WebsocketConnection } from '../Websocket';
 
 jest.mock('../System', () => ({ systemClient: { setItem: jest.fn() } }));
 
 const relayUrl = 'wss://relay';
 const pubkey = 'a'.repeat(64);
+const coordinatorKey = generateSecretKey();
 
 function bookEvent(network: string): object {
-  return {
-    id: '1',
-    pubkey: 'c'.repeat(64),
-    kind: 38383,
-    tags: [
-      ['d', 'order'],
-      ['network', network],
-    ],
-  };
+  return finalizeEvent(
+    {
+      kind: 38383,
+      created_at: Math.floor(Date.now() / 1000),
+      content: '',
+      tags: [
+        ['d', 'order'],
+        ['network', network],
+      ],
+    },
+    coordinatorKey,
+  );
 }
 
 function relayHarness() {
@@ -84,6 +89,7 @@ describe('RoboPool relay reconnection', () => {
       .spyOn(websocketClient, 'open')
       .mockResolvedValueOnce(first.connection)
       .mockResolvedValue(second.connection);
+    setFederationPubkeys([getPublicKey(coordinatorKey)]);
     pool = new RoboPool({ network: 'mainnet' } as Settings);
   });
 
