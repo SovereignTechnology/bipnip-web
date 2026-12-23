@@ -9,7 +9,8 @@ const relayUrl = 'wss://relay';
 const pubkey = 'a'.repeat(64);
 const coordinatorKey = generateSecretKey();
 
-function bookEvent(network: string): object {
+/** An order as a relay sends it: with a status that the subscription asked for. */
+function bookEvent(network: string, status = 'pending'): object {
   return finalizeEvent(
     {
       kind: 38383,
@@ -18,6 +19,7 @@ function bookEvent(network: string): object {
       tags: [
         ['d', 'order'],
         ['network', network],
+        ['s', status],
       ],
     },
     coordinatorKey,
@@ -142,7 +144,7 @@ describe('RoboPool relay reconnection', () => {
     const events = { onevent: jest.fn(), oneose: jest.fn() };
     pool.subscribeBook(false, events);
 
-    first.receive('EVENT', 'subscribeBookClosed', bookEvent('mainnet'));
+    first.receive('EVENT', 'subscribeBookClosed', bookEvent('mainnet', 'canceled'));
     expect(events.onevent).toHaveBeenCalledTimes(1);
     expect(events.oneose).not.toHaveBeenCalled();
 
