@@ -498,6 +498,9 @@ export class Federation {
     this.book = {};
     this.exchange.loadingCache = this.roboPool.relays.length;
     this.network = settings.network ?? 'mainnet';
+    // The pool drops the orders of every other network.
+    // Drop-when: 2027-03-01 (review: RoboSats may do this itself by then)
+    this.roboPool.network = this.network;
 
     const coordinators = Object.values(this.coordinators);
     coordinators.forEach((c) => {
@@ -534,8 +537,8 @@ export class Federation {
     this.roboPool.subscribeBook(robosatsOnly, {
       onevent: (event) => {
         const { dTag, publicOrder, network } = eventToPublicOrder(event);
-        // A `d` tag is unique only for its author.
-        const key = `${event.pubkey}:${dTag}`;
+        // A `d` tag is unique only per author and network: RoboSats makes it from the order number.
+        const key = `${event.pubkey}:${network}:${dTag}`;
         if (event.created_at < (this.signedAt.get(key) ?? 0)) return;
         this.signedAt.set(key, event.created_at);
 
@@ -556,6 +559,10 @@ export class Federation {
     });
   };
 
+  /** When each voter's rating of a coordinator was signed. An older one may arrive after it. */
+  // Drop-when: 2027-03-01 (review: RoboSats may do this itself by then)
+  private readonly ratedAt = new Map<string, number>();
+
   loadRatings = (verify: boolean = false): void => {
     if (this.ratingsLoaded && !verify) {
       return;
@@ -565,6 +572,7 @@ export class Federation {
 
     if (verify) {
       this.ratings = {};
+      this.ratedAt.clear();
       this.coordinatorsRatingInit();
     }
 
@@ -572,7 +580,7 @@ export class Federation {
       this.ratingsLoaded = true;
     }
 
-    const subscriptionId = this.roboPool.subscribeRatings({
+    this.roboPool.subscribeRatings({
       onevent: (event) => {
         // The first `p` is the coordinator rated here; the relay's filter matches any `p` of the event.
         const coordinatorPubKey = event.tags.find((t) => t[0] === 'p')?.[1];
@@ -580,7 +588,11 @@ export class Federation {
         const rating = parseFloat(event.tags.find((t) => t[0] === 'rating')?.[1] ?? '');
 
         if (!coordinatorPubKey || !known || !(rating >= 0 && rating <= 1)) return;
+
+        const vote = `${coordinatorPubKey}:${event.pubkey}`;
+        if (event.created_at < (this.ratedAt.get(vote) ?? 0)) return;
         if (verify && !verifyCoordinatorToken(event)) return;
+        this.ratedAt.set(vote, event.created_at);
 
         if (!this.ratings[coordinatorPubKey]) {
           this.ratings[coordinatorPubKey] = {};
@@ -589,7 +601,6 @@ export class Federation {
         this.triggerHook('onFederationUpdate');
       },
       oneose: () => {
-        this.roboPool.closeSubscription(subscriptionId);
         this.triggerHook('onFederationUpdate');
       },
     });

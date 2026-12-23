@@ -401,9 +401,9 @@ class RoboPool {
     if (this.bookSubscription) {
       this.ensureMessageHandler(this.bookSubscription.handler);
       this.bookSubscription.events.onresubscribe?.();
-      this.buildBookRequest(this.bookSubscription.robosatsOnly).forEach((request) =>
-        this.sendToSocket(url, request),
-      );
+      // The book is empty now, and this relay may be behind: all of them have to fill it again.
+      // Drop-when: 2027-03-01 (review: RoboSats may do this itself by then)
+      this.sendBookRequest(this.bookSubscription.robosatsOnly);
     }
 
     this.notificationSubscriptions.forEach(({ request, handler }) => {
@@ -506,7 +506,7 @@ class RoboPool {
     const filter: Filter = { kinds: [31986], '#p': pubkeysFilter, since: sixMonthsAgo };
     const requestRatings = ['REQ', subscriptionId, filter];
 
-    const handler: MessageHandler = (_url, messageEvent) => {
+    const handler: MessageHandler = (url, messageEvent) => {
       const jsonMessage = JSON.parse(messageEvent.data);
 
       if (subscriptionId !== jsonMessage[1]) return;
@@ -514,6 +514,9 @@ class RoboPool {
       if (jsonMessage[0] === 'EVENT') {
         if (isSignedAnswer(filter, jsonMessage[2])) events.onevent(jsonMessage[2]);
       } else if (jsonMessage[0] === 'EOSE') {
+        // Only this relay is done: the others may still have ratings to send.
+        // Drop-when: 2027-03-01 (review: RoboSats may do this itself by then)
+        this.sendToSocket(url, JSON.stringify(['CLOSE', subscriptionId]));
         events.oneose();
       }
     };
@@ -525,10 +528,6 @@ class RoboPool {
     this.sendMessage(JSON.stringify(requestRatings));
 
     return subscriptionId;
-  };
-
-  closeSubscription = (subscriptionId: string): void => {
-    this.sendMessage(JSON.stringify(['CLOSE', subscriptionId]));
   };
 
   clearNotificationSubscriptions = (): void => {

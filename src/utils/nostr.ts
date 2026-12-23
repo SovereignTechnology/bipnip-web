@@ -50,11 +50,16 @@ const eventToPublicOrder = (
   const dTag = event.tags.find((t) => t[0] === 'd') ?? [];
   const network = event.tags.find((t) => t[0] === 'network') ?? [];
   const platform = event.tags.find((t) => t[0] === 'y') ?? [];
+  const expiration = event.tags.find((t) => t[0] === 'expiration') ?? [];
+  // A relay can still hold an order that ended long ago. Without this tag an order never expires:
+  // its `expires_at` is only the time at which it is read here.
+  // Drop-when: 2027-03-01 (review: RoboSats may do this itself by then)
+  const expired = parseInt(expiration[1], 10) < Date.now() / 1000;
   // Use the live coordinator list so voted-in coordinators' orders are not dropped.
   const coordinator = [...liveCoordinators, ...Object.values(thirdParties)].find(
     (coord) => coord.nostrHexPubkey === event.pubkey,
   );
-  if (!coordinator || statusTag[1] !== 'pending')
+  if (!coordinator || statusTag[1] !== 'pending' || expired)
     return { dTag: dTag[1], publicOrder: null, network: network[1] };
 
   publicOrder.coordinatorShortAlias = coordinator?.shortAlias;

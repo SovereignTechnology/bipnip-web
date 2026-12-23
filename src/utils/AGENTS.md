@@ -74,7 +74,9 @@ Two exports:
 - **`eventToPublicOrder(event)` (default)** — parses Nostr kind 38383 NIP-69 order events
   into frontend `Order` objects. Called by `FederationContext` when
   `settings.connection === 'nostr'`. Tag mapping must stay in sync with
-  `api/nostr.py`'s event construction.
+  `api/nostr.py`'s event construction. An order past its `expiration` tag is read as closed
+  (`publicOrder: null`), by the user's clock: one that is N minutes fast leaves out an order
+  loaded in its last N minutes, one that is N minutes slow takes it up to N minutes longer.
 - **`verifyCoordinatorToken(event)`** — schnorr-verifies a kind 31986 coordinator-rating
   event signature. Reads `sig` tag (coordinator schnorr signature), `d` tag
   (`{alias}:{orderId}`), and `p` tag (coordinator pubkey); verifies
