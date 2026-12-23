@@ -1,4 +1,4 @@
-import { type Event } from 'nostr-tools';
+import { verifyEvent, type Event } from 'nostr-tools';
 import { schnorr } from '@noble/curves/secp256k1.js';
 import { type PublicOrder } from '../models';
 import { fromUnixTime } from 'date-fns';
@@ -50,92 +50,108 @@ const eventToPublicOrder = (
   const dTag = event.tags.find((t) => t[0] === 'd') ?? [];
   const network = event.tags.find((t) => t[0] === 'network') ?? [];
   const platform = event.tags.find((t) => t[0] === 'y') ?? [];
+  const dValue = typeof dTag[1] === 'string' ? dTag[1] : '';
   // Use the live coordinator list so voted-in coordinators' orders are not dropped.
   const coordinator = [...liveCoordinators, ...Object.values(thirdParties)].find(
     (coord) => coord.nostrHexPubkey === event.pubkey,
   );
   if (!coordinator || statusTag[1] !== 'pending')
-    return { dTag: dTag[1], publicOrder: null, network: network[1] };
+    return { dTag: dValue, publicOrder: null, network: network[1] };
 
   publicOrder.coordinatorShortAlias = coordinator?.shortAlias;
   publicOrder.federated = coordinator?.federated ?? false;
 
   event.tags.forEach((tag) => {
-    switch (tag[0]) {
-      case 'k':
-        publicOrder.type = tag[1] === 'sell' ? 1 : 0;
-        break;
-      case 'expiration':
-        publicOrder.expires_at = fromUnixTime(parseInt(tag[1], 10));
-        publicOrder.escrow_duration = parseInt(tag[2], 10);
-        break;
-      case 'fa':
-        if (tag[2]) {
-          publicOrder.has_range = true;
-          publicOrder.min_amount = tag[1] ?? null;
-          publicOrder.max_amount = tag[2] ?? null;
-        } else {
-          publicOrder.amount = tag[1];
+    try {
+      switch (tag[0]) {
+        case 'k':
+          publicOrder.type = tag[1] === 'sell' ? 1 : 0;
+          break;
+        case 'expiration': {
+          const expires = /^\d+$/.test(tag[1] ?? '') ? Number(tag[1]) : NaN;
+          if (!Number.isFinite(expires)) break;
+          publicOrder.expires_at = fromUnixTime(expires);
+          const escrow = /^\d+$/.test(tag[2] ?? '') ? parseInt(tag[2], 10) : NaN;
+          if (Number.isFinite(escrow)) publicOrder.escrow_duration = escrow;
+          break;
         }
-        break;
-      case 'bond':
-        publicOrder.bond_size = tag[1];
-        break;
-      case 'name':
-        publicOrder.maker_nick = tag[1];
-        publicOrder.maker_hash_id = tag[2];
-        break;
-      case 'premium':
-        publicOrder.premium = tag[1];
-        break;
-      case 'pm':
-        tag.shift();
-        publicOrder.payment_method = tag.join(' ');
-        break;
-      case 'g': {
-        const { lat, lon } = Geohash.decode(tag[1]);
-        publicOrder.latitude = lat;
-        publicOrder.longitude = lon;
-        break;
-      }
-      case 'f': {
-        const currencyNumber = Object.entries(currencyDict).find(
-          ([key, value]) => key && value === tag[1],
-        );
-        publicOrder.currency = currencyNumber?.[0] ? parseInt(currencyNumber[0], 10) : null;
-        break;
-      }
-      case 'source': {
-        if (platform[1] === 'robosats') {
-          const orderUrl = tag[1].split('/');
-          publicOrder.id = parseInt(orderUrl[orderUrl.length - 1] ?? '0');
-        } else {
-          publicOrder.id = hashStringToInteger(tag[1] + dTag[1]);
+        case 'fa':
+          if (tag[2]) {
+            publicOrder.has_range = true;
+            publicOrder.min_amount = tag[1] ?? null;
+            publicOrder.max_amount = tag[2] ?? null;
+          } else {
+            publicOrder.amount = tag[1] ?? '';
+          }
+          break;
+        case 'bond':
+          publicOrder.bond_size = tag[1] ?? '';
+          break;
+        case 'name':
+          publicOrder.maker_nick = tag[1] ?? null;
+          publicOrder.maker_hash_id = tag[2] ?? null;
+          break;
+        case 'premium':
+          publicOrder.premium = tag[1] ?? '';
+          break;
+        case 'pm':
+          publicOrder.payment_method = tag.slice(1).join(' ');
+          break;
+        case 'g': {
+          if (typeof tag[1] !== 'string' || tag[1].length === 0) break;
+          const { lat, lon } = Geohash.decode(tag[1]);
+          if (Number.isFinite(lat) && Number.isFinite(lon)) {
+            publicOrder.latitude = lat;
+            publicOrder.longitude = lon;
+          }
+          break;
         }
-
-        if (tag[1] !== '') publicOrder.link = tag[1];
-        break;
+        case 'f': {
+          const currencyNumber = Object.entries(currencyDict).find(
+            ([key, value]) => key && value === tag[1],
+          );
+          publicOrder.currency = currencyNumber?.[0] ? parseInt(currencyNumber[0], 10) : null;
+          break;
+        }
+        case 'source': {
+          if (!tag[1]) break;
+          if (platform[1] === 'robosats') {
+            const orderUrl = tag[1].split('/');
+            const last = orderUrl[orderUrl.length - 1] ?? '';
+            if (/^\d+$/.test(last)) publicOrder.id = parseInt(last, 10);
+          } else {
+            publicOrder.id = hashStringToInteger(tag[1] + dValue);
+          }
+          publicOrder.link = tag[1];
+          break;
+        }
+        default:
+          break;
       }
-      default:
-        break;
+    } catch {
+      // A malformed tag is skipped; the rest of the event still parses.
     }
   });
 
-  if (!publicOrder.currency) return { dTag: dTag[1], publicOrder: null, network: network[1] };
+  if (!publicOrder.currency) return { dTag: dValue, publicOrder: null, network: network[1] };
   if (!publicOrder.maker_hash_id)
     publicOrder.maker_hash_id = `${publicOrder.id}${coordinator?.shortAlias}`;
 
-  return { dTag: dTag[1], publicOrder, network: network[1] };
+  return { dTag: dValue, publicOrder, network: network[1] };
 };
 
 export const verifyCoordinatorToken: (event: Event) => boolean = (event) => {
+  if (!event || event.kind !== 31986 || !verifyEvent(event)) return false;
   const d = event.tags.find((t) => t[0] === 'd')?.[1];
   const orderId = d?.split(':')?.[1];
   const signatureHex = event.tags.find((t) => t[0] === 'sig')?.[1];
   const coordinatorPubKeyHex = event.tags.find((t) => t[0] === 'p')?.[1];
   const message = `${event.pubkey}${orderId ?? ''}`;
+  const knownCoordinator = [...liveCoordinators, ...Object.values(thirdParties)].some(
+    (coord) => coord.nostrHexPubkey === coordinatorPubKeyHex,
+  );
 
-  if (signatureHex && coordinatorPubKeyHex) {
+  if (signatureHex && coordinatorPubKeyHex && knownCoordinator) {
     try {
       const signature = Uint8Array.from(hexToBytes(signatureHex));
       const coordinatorPubKey = Uint8Array.from(hexToBytes(coordinatorPubKeyHex));

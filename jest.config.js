@@ -5,7 +5,7 @@ module.exports = {
   transform: {
     '^.+\\.[jt]sx?$': 'babel-jest',
   },
-  transformIgnorePatterns: ['node_modules/(?!(@noble|@scure|nostr-tools)/)'],
+  transformIgnorePatterns: ['node_modules/(?!(@noble|@scure|nostr-tools|latlon-geohash)/)'],
   moduleNameMapper: {
     '\\./(api|api/.*)$': '<rootDir>/src/services/__mocks__/api.ts',
     '\\.\\./(api|api/.*)$': '<rootDir>/src/services/__mocks__/api.ts',
