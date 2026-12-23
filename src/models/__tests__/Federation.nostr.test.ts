@@ -329,6 +329,16 @@ describe('Federation with signed relay events', () => {
       expect(Object.values(federation.ratings[first])).toEqual([0.6]);
     });
 
+    it('checks and shows a rating once, however many relays send it', () => {
+      const updated = jest.fn();
+      federation.loadRatings(true);
+      federation.registerHook('onFederationUpdate', updated);
+      const rating = ratingEvent('1', 'valid', first);
+      receive('subscribeRatings', rating, rating, rating);
+      expect(updated).toHaveBeenCalledTimes(1);
+      expect(Object.values(federation.ratings[first])).toEqual([1]);
+    });
+
     it('waits for the ratings of every relay', async () => {
       const quick = relayWith();
       const slow = relayWith(ratingEvent('0.8', 'none', first));
