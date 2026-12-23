@@ -1,5 +1,12 @@
 import { schnorr } from '@noble/curves/secp256k1.js';
-import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools';
+import {
+  finalizeEvent,
+  generateSecretKey,
+  getPublicKey,
+  matchFilter,
+  type Event,
+  type Filter,
+} from 'nostr-tools';
 import { setFederationPubkeys } from '../../services/RoboPool';
 import {
   websocketClient,
@@ -26,11 +33,17 @@ const now = Math.floor(Date.now() / 1000);
 const sign = (key: Uint8Array, kind: number, age: number, tags: string[][]): Event =>
   finalizeEvent({ kind, created_at: now - age, content: '', tags }, key);
 
-const orderEvent = (key: Uint8Array, amount: string, age = 0, status = 'pending'): Event =>
+const orderEvent = (
+  key: Uint8Array,
+  amount: string,
+  age = 0,
+  status = 'pending',
+  network = 'mainnet',
+): Event =>
   sign(key, 38383, age, [
     ['d', 'order'],
     ['s', status],
-    ['network', 'mainnet'],
+    ['network', network],
     ['y', 'robosats'],
     ['f', 'USD'],
     ['fa', amount],
@@ -38,22 +51,75 @@ const orderEvent = (key: Uint8Array, amount: string, age = 0, status = 'pending'
     ['source', 'http://coordinator.onion/order/temple/42'],
   ]);
 
-const ratingEvent = (rating: string, token: string, ...pubkeys: string[]): Event => {
-  const voter = generateSecretKey();
-  return sign(voter, 31986, 0, [
+const ratingOf = (
+  voter: Uint8Array,
+  age: number,
+  rating: string,
+  token: string,
+  ...pubkeys: string[]
+): Event =>
+  sign(voter, 31986, age, [
     ['sig', token === 'valid' ? coordinatorToken(getPublicKey(voter)) : token],
     ['d', 'temple:42'],
     ...pubkeys.map((pubkey) => ['p', pubkey]),
     ['rating', rating],
   ]);
-};
+
+const ratingEvent = (rating: string, token: string, ...pubkeys: string[]): Event =>
+  ratingOf(generateSecretKey(), 0, rating, token, ...pubkeys);
 
 const coordinatorToken = (voter: string): string =>
   Buffer.from(schnorr.sign(new TextEncoder().encode(`${voter}42`), keys[0])).toString('hex');
 
+/** A relay that holds `stored`. On `answer` it answers the requests that are still open. */
+const relayWith = (...stored: Event[]) => {
+  const asked = new Map<string, Filter>();
+  const listeners: Array<(event: unknown) => void> = [];
+  const openings: Array<() => void> = [];
+  const tell = (...message: unknown[]): void => {
+    listeners.forEach((cb) => cb({ data: JSON.stringify(message) }));
+  };
+  const connection: WebsocketConnection = {
+    send: (message) => {
+      const [type, subId, filter] = JSON.parse(message);
+      if (type === 'REQ') asked.set(subId, filter);
+      else asked.delete(subId);
+    },
+    close: () => {},
+    getReadyState: () => WebsocketState.OPEN,
+    onMessage: (callback) => {
+      listeners.push(callback);
+    },
+    onOpen: (callback) => {
+      openings.push(callback);
+    },
+    onClose: () => {},
+    onError: () => {},
+  };
+  return {
+    connection,
+    reopen: () => openings.forEach((cb) => cb()),
+    answer: () =>
+      asked.forEach((filter, subId) => {
+        asked.delete(subId);
+        const found = stored.filter((event) => matchFilter(filter, event));
+        found.forEach((event) => tell('EVENT', subId, event));
+        tell('EOSE', subId);
+      }),
+  };
+};
+
 describe('Federation with signed relay events', () => {
   let federation: Federation;
   let receive: (subId: string, ...events: Event[]) => void;
+
+  const connect = async (...relays: Array<ReturnType<typeof relayWith>>): Promise<void> => {
+    relays.forEach(({ connection }) => {
+      jest.mocked(websocketClient.open).mockResolvedValueOnce(connection);
+    });
+    federation.roboPool.connect(relays.map((_relay, index) => `wss://relay${index}`));
+    await Promise.resolve();
+  };
 
   const amounts = (): string[] =>
     Object.values(federation.book)
@@ -137,6 +203,41 @@ describe('Federation with signed relay events', () => {
       receive('subscribeBook', orderEvent(keys[0], '10', 5), open);
       expect(amounts()).toEqual(['20']);
     });
+
+    it.each<[string, Event[]]>([
+      ['no orders', []],
+      ['only an older copy of an order', [orderEvent(keys[0], '9', 60)]],
+    ])('keeps the orders of the other relays when one with %s reopens', async (_name, stored) => {
+      const behind = relayWith(...stored);
+      const current = relayWith(orderEvent(keys[0], '10'), orderEvent(keys[1], '20'));
+      await connect(behind, current);
+      [behind, current].forEach((relay) => relay.answer());
+      expect(amounts()).toEqual(['10', '20']);
+
+      behind.reopen();
+      [behind, current].forEach((relay) => relay.answer());
+      expect(amounts()).toEqual(['10', '20']);
+    });
+
+    it('shows the orders of the network that the user switches to', async () => {
+      receive('subscribeBook', orderEvent(keys[0], '30'));
+      jest.spyOn(federation, 'loadCoordinatorData').mockResolvedValue(undefined);
+      federation.setConnection(
+        'onion',
+        { network: 'testnet', connection: 'nostr' } as Settings,
+        'https://robosats.example',
+        'any',
+      );
+      await Promise.resolve();
+
+      // The first one is older than the order with the same number on the other network.
+      receive(
+        'subscribeBook',
+        orderEvent(keys[0], '10', 5, 'pending', 'testnet'),
+        orderEvent(keys[1], '20'),
+      );
+      expect(amounts()).toEqual(['10']);
+    });
   });
 
   describe('ratings', () => {
@@ -166,6 +267,42 @@ describe('Federation with signed relay events', () => {
         ratingEvent('1', 'valid', first),
       );
       expect(Object.values(federation.ratings[first])).toEqual([1]);
+    });
+
+    it('counts the newest rating of a voter, in whatever order they arrive', () => {
+      const voter = generateSecretKey();
+      federation.loadRatings();
+      receive(
+        'subscribeRatings',
+        ratingOf(voter, 60, '0.6', 'none', first),
+        ratingOf(voter, 5, '0.2', 'none', first),
+        ratingOf(voter, 600, '1', 'none', first),
+      );
+      expect(Object.values(federation.ratings[first])).toEqual([0.2]);
+    });
+
+    it('counts the newest rating with a valid token once the user asks for it', () => {
+      const voter = generateSecretKey();
+      const ratings = [
+        ratingOf(voter, 5, '0.2', '0'.repeat(128), first),
+        ratingOf(voter, 60, '0.6', 'valid', first),
+        ratingOf(voter, 600, '1', 'valid', first),
+      ];
+      federation.loadRatings();
+      receive('subscribeRatings', ...ratings);
+      federation.loadRatings(true);
+      receive('subscribeRatings', ...ratings);
+      expect(Object.values(federation.ratings[first])).toEqual([0.6]);
+    });
+
+    it('waits for the ratings of every relay', async () => {
+      const quick = relayWith();
+      const slow = relayWith(ratingEvent('0.8', 'none', first));
+      await connect(quick, slow);
+
+      federation.loadRatings();
+      [quick, slow].forEach((relay) => relay.answer());
+      expect(Object.values(federation.ratings[first])).toEqual([0.8]);
     });
   });
 });

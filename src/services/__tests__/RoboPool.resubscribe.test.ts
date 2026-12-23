@@ -173,6 +173,23 @@ describe('RoboPool relay reconnection', () => {
     expect(first.requests('subscribeBookClosed')).toHaveLength(2);
   });
 
+  it('asks every open relay for the book again when one of them reopens', async () => {
+    pool.connect([relayUrl, 'wss://other']);
+    await Promise.resolve();
+
+    const onresubscribe = jest.fn();
+    pool.subscribeBook(false, { onevent: jest.fn(), oneose: jest.fn(), onresubscribe });
+
+    first.drop();
+    first.open();
+
+    expect(onresubscribe).toHaveBeenCalledTimes(1);
+    [first, second].forEach((relay) => {
+      expect(relay.requests('subscribeBook')).toHaveLength(2);
+      expect(relay.requests('subscribeBookClosed')).toHaveLength(2);
+    });
+  });
+
   it('re-sends book and notification REQs after a relay reconnects', async () => {
     pool.connect([relayUrl]);
     await Promise.resolve();
@@ -407,6 +424,16 @@ describe('RoboPool relay failover', () => {
     pool.updateRelays('first', names.map(coordinator));
   }
 
+  it('asks the open relays for the book again each time another one opens', async () => {
+    buildPool(['second', 'third', 'first']);
+    pool.subscribeBook(false, { onevent: jest.fn(), oneose: jest.fn() });
+    await Promise.resolve();
+
+    // A pool has three relays at most, so a start costs at most these six pairs of requests.
+    const requests = pool.relays.map((url) => harnesses.get(url)!.requests('subscribeBook').length);
+    expect(requests).toEqual([3, 2, 1]);
+  });
+
   it('swaps a relay that stays down for more than 10 minutes for a spare', async () => {
     buildPool(['second', 'third', 'fourth', 'first']);
     await Promise.resolve();
@@ -422,7 +449,8 @@ describe('RoboPool relay failover', () => {
     await Promise.resolve();
 
     expect(pool.relays).toEqual(['wss://first', 'wss://third', 'wss://fourth']);
-    expect(harnesses.get('wss://fourth')!.requests('subscribeBook')).toHaveLength(1);
+    // Once when it opened, once when `third`, silent for ten minutes, was opened again after it.
+    expect(harnesses.get('wss://fourth')!.requests('subscribeBook')).toHaveLength(2);
   });
 
   it('keeps a relay that comes back within the failover window', async () => {
@@ -468,7 +496,8 @@ describe('RoboPool relay failover', () => {
     await Promise.resolve();
 
     expect(pool.relays).toEqual(['wss://first', 'wss://fourth', 'wss://second']);
-    expect(harnesses.get('wss://second')!.requests('subscribeBook')).toHaveLength(2);
+    // At the start, when it came back, and when `fourth`, also silent, was opened again after it.
+    expect(harnesses.get('wss://second')!.requests('subscribeBook')).toHaveLength(3);
   });
 
   it('keeps retrying a dead relay when there are no spares', async () => {

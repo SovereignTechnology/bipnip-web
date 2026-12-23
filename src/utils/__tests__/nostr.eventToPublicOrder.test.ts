@@ -3,6 +3,7 @@ import defaultFederation from '../../../static/federation.json';
 import eventToPublicOrder from '../nostr';
 
 const author = Object.values(defaultFederation)[0].nostrHexPubkey;
+const inSeconds = (seconds: number): string => String(Math.floor(Date.now() / 1000) + seconds);
 
 const order = (...changes: string[][]): Event => {
   const tags = [
@@ -12,7 +13,7 @@ const order = (...changes: string[][]): Event => {
     ['y', 'robosats'],
     ['f', 'USD'],
     ['pm', 'Revolut', 'Wise'],
-    ['expiration', '1800000000', '10800'],
+    ['expiration', inSeconds(3600), '10800'],
     ['source', 'http://coordinator.onion/order/temple/42'],
   ].filter(([name]) => !changes.some(([changed]) => changed === name));
   return {
@@ -52,5 +53,17 @@ describe('eventToPublicOrder', () => {
     [['source']],
   ])('drops an order it could not show: %j', (tag) => {
     expect(eventToPublicOrder(order(tag))).toMatchObject({ dTag: 'order', publicOrder: null });
+  });
+
+  it('reads an order whose expiration has passed as closed', () => {
+    const untimed = order();
+    untimed.tags = untimed.tags.filter(([name]) => name !== 'expiration');
+    [untimed, order(['expiration', inSeconds(60)])].forEach((event) => {
+      expect(eventToPublicOrder(event).publicOrder).toMatchObject({ id: 42 });
+    });
+
+    const { dTag, publicOrder } = eventToPublicOrder(order(['expiration', inSeconds(-60)]));
+    expect(dTag).toBe('order');
+    expect(publicOrder).toBeNull();
   });
 });
