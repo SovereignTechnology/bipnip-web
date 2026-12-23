@@ -56,13 +56,15 @@ const ratingEvent = (changes: Partial<Event> = {}): Event =>
 describe('RoboPool events from a relay that cannot be trusted', () => {
   let pool: RoboPool;
   let receive: (...message: unknown[]) => void;
+  let send: jest.Mock;
   let onevent: jest.Mock;
 
   beforeEach(async () => {
     jest.spyOn(console, 'log').mockImplementation(() => {});
     const listeners: Array<(event: unknown) => void> = [];
+    send = jest.fn();
     const connection: WebsocketConnection = {
-      send: jest.fn(),
+      send,
       close: jest.fn(),
       getReadyState: () => WebsocketState.OPEN,
       onMessage: (callback) => {
@@ -95,10 +97,33 @@ describe('RoboPool events from a relay that cannot be trusted', () => {
       pool.subscribeBook(true, { onevent, oneose: jest.fn() });
     });
 
-    it.each(['subscribeBook', 'subscribeBookClosed'])('takes a signed order on %s', (subId) => {
-      const event = orderEvent(coordinatorKey);
+    const orderWithStatus = (status: string, changes: Partial<Event> = {}): Event =>
+      orderEvent(coordinatorKey, {
+        tags: [
+          ['d', 'order'],
+          ['s', status],
+          ['network', 'mainnet'],
+        ],
+        ...changes,
+      });
+
+    it.each([
+      ['subscribeBook', 'pending', 'success'],
+      ['subscribeBookClosed', 'success', 'pending'],
+    ])('takes from %s only a signed order that is %s', (subId, asked, other) => {
+      const event = orderWithStatus(asked);
+      receive('EVENT', subId, orderWithStatus(other));
       receive('EVENT', subId, event);
+      expect(onevent).toHaveBeenCalledTimes(1);
       expect(onevent).toHaveBeenCalledWith(expect.objectContaining({ id: event.id }));
+    });
+
+    it('takes the oldest order it asked for, also when the answer needs a minute', () => {
+      const [, , filter] = JSON.parse(send.mock.calls[0][0]);
+      const event = orderEvent(coordinatorKey, { created_at: filter.since });
+      jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60000);
+      receive('EVENT', 'subscribeBook', event);
+      expect(onevent).toHaveBeenCalledTimes(1);
     });
 
     it('refuses an order without the signature of its author', () => {
@@ -117,6 +142,8 @@ describe('RoboPool events from a relay that cannot be trusted', () => {
       const event = orderEvent(coordinatorKey);
       receive('EVENT', 'subscribeBook', event);
       receive('EVENT', 'subscribeBook', { ...event, tags: [...event.tags, ['fa', '1']] });
+      receive('EVENT', 'subscribeBook', { ...event, sig: '0'.repeat(128) });
+      receive('EVENT', 'subscribeBook', { ...event, sig: undefined });
       expect(onevent).toHaveBeenCalledTimes(1);
     });
 

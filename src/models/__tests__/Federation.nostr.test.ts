@@ -127,6 +127,16 @@ describe('Federation with signed relay events', () => {
       receive('subscribeBook', orderEvent(keys[0], '10', 5));
       expect(amounts()).toEqual([]);
     });
+
+    it('does not bring a closed order back when the book is loaded again', () => {
+      const open = orderEvent(keys[1], '20', 5);
+      receive('subscribeBook', orderEvent(keys[0], '10', 5), open);
+      receive('subscribeBookClosed', orderEvent(keys[0], '10', 1, 'success'));
+
+      federation.loadBookNostr(false);
+      receive('subscribeBook', orderEvent(keys[0], '10', 5), open);
+      expect(amounts()).toEqual(['20']);
+    });
   });
 
   describe('ratings', () => {

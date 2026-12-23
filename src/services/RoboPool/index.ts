@@ -92,6 +92,8 @@ class RoboPool {
     { resubscribe: () => void; complete: () => void }
   >();
   private bookSubscription?: BookSubscriptionState;
+  /** What was last asked for under each subscription id of the book: an event has to match its own. */
+  private bookFilters: Record<string, Filter> = {};
   private readonly ratingHandlers = new Map<string, MessageHandler>();
   private watchdog?: ReturnType<typeof setInterval>;
   private livenessId = 0;
@@ -439,37 +441,26 @@ class RoboPool {
     return authors;
   };
 
-  /** What every event of the book must match, on the pending and on the closed stream. */
-  private bookFilter = (robosatsOnly: boolean): Filter => ({
-    kinds: [38383],
-    authors: this.bookAuthors(robosatsOnly),
-    since: Math.floor(Date.now() / 1000) - BOOK_BACKFILL_SECONDS,
-  });
-
   private buildBookRequest = (robosatsOnly: boolean): string[] => {
     const authors = this.bookAuthors(robosatsOnly);
     const now = Math.floor(new Date().getTime() / 1000);
-    const requestBook = [
-      'REQ',
-      'subscribeBook',
-      {
+    this.bookFilters = {
+      subscribeBook: {
         authors,
         kinds: [38383],
         '#s': ['pending'],
         since: now - BOOK_BACKFILL_SECONDS,
       },
-    ];
-    const requestClosed = [
-      'REQ',
-      'subscribeBookClosed',
-      {
+      subscribeBookClosed: {
         authors,
         kinds: [38383],
         '#s': ['success', 'canceled', 'in-progress', 'expired'],
         since: now - BOOK_CLOSED_BACKFILL_SECONDS,
       },
-    ];
-    return [JSON.stringify(requestBook), JSON.stringify(requestClosed)];
+    };
+    return Object.entries(this.bookFilters).map(([id, filter]) =>
+      JSON.stringify(['REQ', id, filter]),
+    );
   };
 
   private sendBookRequest = (robosatsOnly: boolean): void => {
@@ -493,7 +484,7 @@ class RoboPool {
 
       if (jsonMessage[0] === 'EVENT') {
         const event: Event = jsonMessage[2];
-        if (!isSignedAnswer(this.bookFilter(robosatsOnly), event)) return;
+        if (!isSignedAnswer(this.bookFilters[jsonMessage[1]], event)) return;
         const network = event.tags.find((e) => e[0] === 'network');
         if (network?.[1] === this.network) events.onevent(event);
       } else if (jsonMessage[0] === 'EOSE' && jsonMessage[1] === subscribeBook) {

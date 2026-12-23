@@ -94,8 +94,8 @@ Nostr relay pool for the client. Manages WebSocket connections to coordinator re
 
 **Event checks (book and ratings):**
 
-- A handler sees an event only if it matches our own filter (kind, author or `p`, age) and carries its author's signature (`utils/signedAnswer.ts`). A relay can send anything.
-- `Federation.book` is keyed by `pubkey:d`, and an older event never replaces a newer one.
+- A handler sees an event only if it matches the filter we sent under that subscription id and carries its author's signature (`utils/signedAnswer.ts`). A relay can send anything.
+- `Federation.book` is keyed by `pubkey:d`, and an older event never replaces a newer one, also after a reload of the book.
 - `subscribeRatings` replaces the previous handler of the same id. A verifying load would otherwise be undone by the first, which does not check the coordinator's token.
 
 **Notification subscriptions (kind 1059, NIP-17 DMs):**

@@ -524,17 +524,20 @@ export class Federation {
     }
   };
 
-  loadBookNostr = (robosatsOnly: boolean): void => {
-    // When the event behind each order was signed: a relay may send an older one after a newer one.
-    const signedAt = new Map<string, number>();
+  /**
+   * When the last event of each order was signed. A relay may send an older one after a newer one, also
+   * after the book was loaded again.
+   */
+  private readonly signedAt = new Map<string, number>();
 
+  loadBookNostr = (robosatsOnly: boolean): void => {
     this.roboPool.subscribeBook(robosatsOnly, {
       onevent: (event) => {
         const { dTag, publicOrder, network } = eventToPublicOrder(event);
         // A `d` tag is unique only for its author.
         const key = `${event.pubkey}:${dTag}`;
-        if (event.created_at < (signedAt.get(key) ?? 0)) return;
-        signedAt.set(key, event.created_at);
+        if (event.created_at < (this.signedAt.get(key) ?? 0)) return;
+        this.signedAt.set(key, event.created_at);
 
         if (publicOrder && network == this.network) {
           this.book[key] = publicOrder;
