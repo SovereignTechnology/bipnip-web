@@ -12,9 +12,7 @@ backports. Status: **W0** (nothing here is ready for real funds).
 
 ## Reporting a Vulnerability
 
-**Do not open a public issue.** Report it privately, either on GitHub (Security tab, then
-[Report a vulnerability](https://github.com/SovereignTechnology/bipnip-web/security/advisories/new))
-or by email to <services@sovtech.pro>, with:
+**Do not open a public issue.** Report it by email to <services@sovtech.pro>, with:
 
 - the issue and its impact;
 - steps to reproduce, or a proof of concept;
@@ -36,6 +34,7 @@ their frontend subtree and can carry the fix too).
 
 ## What CI enforces
 
-`.github/workflows/security.yml` runs `npm ci --ignore-scripts`, `npm run typecheck`,
-`npm run lint` and Jest (`npm test -- --ci`), gitleaks with `.gitleaks.toml`, and CodeQL
+`.github/workflows/security.yml` runs on every pull request and every push to `main`:
+`npm ci --ignore-scripts`, `npm run typecheck`, `npm run lint`, Jest (`npm test -- --ci`) and the
+production build, gitleaks over every file and commit with `.gitleaks.toml`, and CodeQL
 `javascript-typescript`. Dependabot watches npm and GitHub Actions.
