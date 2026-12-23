@@ -89,13 +89,16 @@ const eventToPublicOrder = (
         publicOrder.premium = tag[1];
         break;
       case 'pm':
-        tag.shift();
-        publicOrder.payment_method = tag.join(' ');
+        publicOrder.payment_method = tag.slice(1).join(' ');
         break;
       case 'g': {
-        const { lat, lon } = Geohash.decode(tag[1]);
-        publicOrder.latitude = lat;
-        publicOrder.longitude = lon;
+        try {
+          const { lat, lon } = Geohash.decode(tag[1]);
+          publicOrder.latitude = lat;
+          publicOrder.longitude = lon;
+        } catch {
+          // Not a geohash: an order without a place on the map.
+        }
         break;
       }
       case 'f': {
@@ -106,14 +109,15 @@ const eventToPublicOrder = (
         break;
       }
       case 'source': {
+        const link = tag[1] ?? '';
         if (platform[1] === 'robosats') {
-          const orderUrl = tag[1].split('/');
+          const orderUrl = link.split('/');
           publicOrder.id = parseInt(orderUrl[orderUrl.length - 1] ?? '0');
         } else {
-          publicOrder.id = hashStringToInteger(tag[1] + dTag[1]);
+          publicOrder.id = hashStringToInteger(link + dTag[1]);
         }
 
-        if (tag[1] !== '') publicOrder.link = tag[1];
+        if (link !== '') publicOrder.link = link;
         break;
       }
       default:
@@ -121,7 +125,12 @@ const eventToPublicOrder = (
     }
   });
 
-  if (!publicOrder.currency) return { dTag: dTag[1], publicOrder: null, network: network[1] };
+  if (
+    !publicOrder.currency ||
+    Number.isNaN(publicOrder.id) ||
+    Number.isNaN(publicOrder.expires_at.getTime())
+  )
+    return { dTag: dTag[1], publicOrder: null, network: network[1] };
   if (!publicOrder.maker_hash_id)
     publicOrder.maker_hash_id = `${publicOrder.id}${coordinator?.shortAlias}`;
 

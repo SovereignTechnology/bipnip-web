@@ -1,9 +1,10 @@
-import { nip59, type Event } from 'nostr-tools';
+import { nip59, type Event, type Filter } from 'nostr-tools';
 import { Garage, type Coordinator, type Settings } from '../../models';
 import defaultFederation from '../../../static/federation.json';
 import { websocketClient, type WebsocketConnection, WebsocketState } from '../Websocket';
 import thirdParties from '../../../static/thirdparties.json';
 import { parseAccountRecoveryEvent } from '../../utils/accountRecovery';
+import isSignedAnswer from '../../utils/signedAnswer';
 
 // Live coordinator pubkeys injected by Federation.model via setFederationPubkeys().
 // Starts from the bundled seed; updated after every successful federation vote.
@@ -91,6 +92,7 @@ class RoboPool {
     { resubscribe: () => void; complete: () => void }
   >();
   private bookSubscription?: BookSubscriptionState;
+  private readonly ratingHandlers = new Map<string, MessageHandler>();
   private watchdog?: ReturnType<typeof setInterval>;
   private livenessId = 0;
   private spareQueue: string[] = [];
@@ -437,6 +439,13 @@ class RoboPool {
     return authors;
   };
 
+  /** What every event of the book must match, on the pending and on the closed stream. */
+  private bookFilter = (robosatsOnly: boolean): Filter => ({
+    kinds: [38383],
+    authors: this.bookAuthors(robosatsOnly),
+    since: Math.floor(Date.now() / 1000) - BOOK_BACKFILL_SECONDS,
+  });
+
   private buildBookRequest = (robosatsOnly: boolean): string[] => {
     const authors = this.bookAuthors(robosatsOnly);
     const now = Math.floor(new Date().getTime() / 1000);
@@ -484,8 +493,9 @@ class RoboPool {
 
       if (jsonMessage[0] === 'EVENT') {
         const event: Event = jsonMessage[2];
+        if (!isSignedAnswer(this.bookFilter(robosatsOnly), event)) return;
         const network = event.tags.find((e) => e[0] === 'network');
-        if (network?.[1] === this.network) events.onevent(jsonMessage[2]);
+        if (network?.[1] === this.network) events.onevent(event);
       } else if (jsonMessage[0] === 'EOSE' && jsonMessage[1] === subscribeBook) {
         events.oneose();
       }
@@ -502,23 +512,25 @@ class RoboPool {
 
     const subscriptionId = `subscribeRatings${id ?? ''}`;
     const sixMonthsAgo = Math.floor(new Date().getTime() / 1000) - 6 * 30 * 24 * 60 * 60;
-    const requestRatings = [
-      'REQ',
-      subscriptionId,
-      { kinds: [31986], '#p': pubkeysFilter, since: sixMonthsAgo },
-    ];
+    const filter: Filter = { kinds: [31986], '#p': pubkeysFilter, since: sixMonthsAgo };
+    const requestRatings = ['REQ', subscriptionId, filter];
 
-    this.messageHandlers.push((_url: string, messageEvent: MessageEvent) => {
+    const handler: MessageHandler = (_url, messageEvent) => {
       const jsonMessage = JSON.parse(messageEvent.data);
 
       if (subscriptionId !== jsonMessage[1]) return;
 
       if (jsonMessage[0] === 'EVENT') {
-        events.onevent(jsonMessage[2]);
+        if (isSignedAnswer(filter, jsonMessage[2])) events.onevent(jsonMessage[2]);
       } else if (jsonMessage[0] === 'EOSE') {
         events.oneose();
       }
-    });
+    };
+    // A second load uses the same id: the first handler would go on accepting what the second refuses.
+    const previous = this.ratingHandlers.get(subscriptionId);
+    if (previous) this.removeMessageHandler(previous);
+    this.ratingHandlers.set(subscriptionId, handler);
+    this.messageHandlers.push(handler);
     this.sendMessage(JSON.stringify(requestRatings));
 
     return subscriptionId;

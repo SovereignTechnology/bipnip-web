@@ -92,6 +92,12 @@ Nostr relay pool for the client. Manages WebSocket connections to coordinator re
 - `disconnect()` clears `messageHandlers` and the book subscription; recovery `resubscribe` and `resubscribeAll` re-register their handlers, so nothing dangles. `subscribeBook` replaces its previous handler instead of stacking duplicates (the old bug: one event processed N times after N book re-subscriptions).
 - `getConnectionStates(): Record<url, readyState>` + `onConnectionStateChange` callback (invoked on open/close/reconnect) — wired by `Federation.model` into the `onFederationUpdate` hook; the order-book footer shows a connected/total relay chip from this. `hasEverConnected()` reports whether the current pool generation has connected at least once (reset by `disconnect()`) — the chip uses it to distinguish a real all-relays outage (blink red) from the normal startup window.
 
+**Event checks (book and ratings):**
+
+- A handler sees an event only if it matches our own filter (kind, author or `p`, age) and carries its author's signature (`utils/signedAnswer.ts`). A relay can send anything.
+- `Federation.book` is keyed by `pubkey:d`, and an older event never replaces a newer one.
+- `subscribeRatings` replaces the previous handler of the same id. A verifying load would otherwise be undone by the first, which does not check the coordinator's token.
+
 **Notification subscriptions (kind 1059, NIP-17 DMs):**
 
 - `updateNotificationSubscriptions({ pubkeys, events, options })` — replaces the active notification subscription set. Subscribes each pubkey individually (separate `REQ` per pubkey) with a `since` backfill of `options.backfillSeconds` (default 48 h). Survives relay pool replacement — resubscribed in `updateRelays` and re-sent by the on-open replay.

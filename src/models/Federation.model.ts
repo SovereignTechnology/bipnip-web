@@ -525,13 +525,21 @@ export class Federation {
   };
 
   loadBookNostr = (robosatsOnly: boolean): void => {
+    // When the event behind each order was signed: a relay may send an older one after a newer one.
+    const signedAt = new Map<string, number>();
+
     this.roboPool.subscribeBook(robosatsOnly, {
       onevent: (event) => {
         const { dTag, publicOrder, network } = eventToPublicOrder(event);
+        // A `d` tag is unique only for its author.
+        const key = `${event.pubkey}:${dTag}`;
+        if (event.created_at < (signedAt.get(key) ?? 0)) return;
+        signedAt.set(key, event.created_at);
+
         if (publicOrder && network == this.network) {
-          this.book[dTag] = publicOrder;
+          this.book[key] = publicOrder;
         } else {
-          this.book[dTag] = undefined;
+          this.book[key] = undefined;
         }
       },
       oneose: () => {
@@ -563,19 +571,19 @@ export class Federation {
 
     const subscriptionId = this.roboPool.subscribeRatings({
       onevent: (event) => {
+        // The first `p` is the coordinator rated here; the relay's filter matches any `p` of the event.
         const coordinatorPubKey = event.tags.find((t) => t[0] === 'p')?.[1];
-        const verified = verify ? verifyCoordinatorToken(event) : true;
+        const known = this.getCoordinators().some((c) => c.nostrHexPubkey === coordinatorPubKey);
+        const rating = parseFloat(event.tags.find((t) => t[0] === 'rating')?.[1] ?? '');
 
-        if (verified && coordinatorPubKey) {
-          const rating = event.tags.find((t) => t[0] === 'rating')?.[1];
-          if (rating) {
-            if (!this.ratings[coordinatorPubKey]) {
-              this.ratings[coordinatorPubKey] = {};
-            }
-            this.ratings[coordinatorPubKey][event.pubkey] = parseFloat(rating);
-            this.triggerHook('onFederationUpdate');
-          }
+        if (!coordinatorPubKey || !known || !(rating >= 0 && rating <= 1)) return;
+        if (verify && !verifyCoordinatorToken(event)) return;
+
+        if (!this.ratings[coordinatorPubKey]) {
+          this.ratings[coordinatorPubKey] = {};
         }
+        this.ratings[coordinatorPubKey][event.pubkey] = rating;
+        this.triggerHook('onFederationUpdate');
       },
       oneose: () => {
         this.roboPool.closeSubscription(subscriptionId);
