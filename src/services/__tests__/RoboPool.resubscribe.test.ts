@@ -1,22 +1,30 @@
+import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools';
 import type { Coordinator, Settings } from '../../models';
-import RoboPool from '../RoboPool';
+import RoboPool, { setFederationPubkeys } from '../RoboPool';
 import { websocketClient, WebsocketState, type WebsocketConnection } from '../Websocket';
 
 jest.mock('../System', () => ({ systemClient: { setItem: jest.fn() } }));
 
 const relayUrl = 'wss://relay';
 const pubkey = 'a'.repeat(64);
+const bookSecret = generateSecretKey();
+const bookPubkey = getPublicKey(bookSecret);
+setFederationPubkeys([bookPubkey]);
 
-function bookEvent(network: string): object {
-  return {
-    id: '1',
-    pubkey: 'c'.repeat(64),
-    kind: 38383,
-    tags: [
-      ['d', 'order'],
-      ['network', network],
-    ],
-  };
+function bookEvent(network: string): Event {
+  return finalizeEvent(
+    {
+      kind: 38383,
+      created_at: 1_700_000_000,
+      content: '',
+      tags: [
+        ['d', 'order'],
+        ['s', 'pending'],
+        ['network', network],
+      ],
+    },
+    bookSecret,
+  );
 }
 
 function relayHarness() {
