@@ -603,7 +603,9 @@ export class Federation {
         if (!coordinatorPubKey || !known || !(rating >= 0 && rating <= 1)) return;
 
         const vote = `${coordinatorPubKey}:${event.pubkey}`;
-        if (isSuperseded(event, this.ratedAt.get(vote))) return;
+        const last = this.ratedAt.get(vote);
+        // The same rating from another relay: its token was checked when it first arrived.
+        if (last?.id === event.id || isSuperseded(event, last)) return;
         if (verify && !verifyCoordinatorToken(event)) return;
         this.ratedAt.set(vote, stampOf(event));
 
