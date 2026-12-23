@@ -1,3 +1,4 @@
+import { type Event } from 'nostr-tools';
 import {
   Coordinator,
   type Exchange,
@@ -28,6 +29,18 @@ import { systemClient } from '../services/System';
 import { fetchDevFundProfiles } from '../services/DevFundProfile';
 
 type FederationHooks = 'onFederationUpdate';
+
+/** What decides which of two events counts. */
+type Stamp = Pick<Event, 'created_at' | 'id'>;
+
+const stampOf = ({ created_at, id }: Event): Stamp => ({ created_at, id });
+
+/** Whether `last` counts and `event` does not: the later one does, or the lower id of two from the same second (NIP-01). */
+// Drop-when: 2027-03-01 (review: RoboSats may do this itself by then)
+const isSuperseded = (event: Stamp, last?: Stamp): boolean =>
+  last !== undefined &&
+  (event.created_at < last.created_at ||
+    (event.created_at === last.created_at && event.id > last.id));
 
 /** Per-coordinator request timeout for the generic initialization phase.
  *  Keeps parity with the old DevFund PROBE_TIMEOUT (15 s).
@@ -531,7 +544,7 @@ export class Federation {
    * When the last event of each order was signed. A relay may send an older one after a newer one, also
    * after the book was loaded again.
    */
-  private readonly signedAt = new Map<string, number>();
+  private readonly signedAt = new Map<string, Stamp>();
 
   loadBookNostr = (robosatsOnly: boolean): void => {
     this.roboPool.subscribeBook(robosatsOnly, {
@@ -539,8 +552,8 @@ export class Federation {
         const { dTag, publicOrder, network } = eventToPublicOrder(event);
         // A `d` tag is unique only per author and network: RoboSats makes it from the order number.
         const key = `${event.pubkey}:${network}:${dTag}`;
-        if (event.created_at < (this.signedAt.get(key) ?? 0)) return;
-        this.signedAt.set(key, event.created_at);
+        if (isSuperseded(event, this.signedAt.get(key))) return;
+        this.signedAt.set(key, stampOf(event));
 
         if (publicOrder && network == this.network) {
           this.book[key] = publicOrder;
@@ -561,7 +574,7 @@ export class Federation {
 
   /** When each voter's rating of a coordinator was signed. An older one may arrive after it. */
   // Drop-when: 2027-03-01 (review: RoboSats may do this itself by then)
-  private readonly ratedAt = new Map<string, number>();
+  private readonly ratedAt = new Map<string, Stamp>();
 
   loadRatings = (verify: boolean = false): void => {
     if (this.ratingsLoaded && !verify) {
@@ -590,9 +603,9 @@ export class Federation {
         if (!coordinatorPubKey || !known || !(rating >= 0 && rating <= 1)) return;
 
         const vote = `${coordinatorPubKey}:${event.pubkey}`;
-        if (event.created_at < (this.ratedAt.get(vote) ?? 0)) return;
+        if (isSuperseded(event, this.ratedAt.get(vote))) return;
         if (verify && !verifyCoordinatorToken(event)) return;
-        this.ratedAt.set(vote, event.created_at);
+        this.ratedAt.set(vote, stampOf(event));
 
         if (!this.ratings[coordinatorPubKey]) {
           this.ratings[coordinatorPubKey] = {};

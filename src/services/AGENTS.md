@@ -95,7 +95,7 @@ Nostr relay pool for the client. Manages WebSocket connections to coordinator re
 **Event checks (book and ratings):**
 
 - A handler sees an event only if it matches the filter we sent under that subscription id and carries its author's signature (`utils/signedAnswer.ts`). A relay can send anything.
-- `Federation.book` is keyed by `pubkey:network:d`, and an older event never replaces a newer one, also after a reload of the book. The network is part of the key because RoboSats makes `d` from the alias and the order number only.
+- `Federation.book` is keyed by `pubkey:network:d`, and an older event never replaces a newer one, also after a reload of the book. Of two events from the same second the lower id counts (NIP-01), here and for ratings, so it does not matter which arrives first. The network is part of the key because RoboSats makes `d` from the alias and the order number only.
 - An order past its `expiration` tag counts as closed (`utils/nostr.ts`). The closed stream goes back only 2 h, so nothing else contradicts a relay that still sends an order which closed before that.
 - Of the ratings that a voter gave a coordinator, the newest counts, in whatever order they arrive. The `EOSE` of a relay closes `subscribeRatings` at that relay only; the others may not have answered yet.
 - `subscribeRatings` replaces the previous handler of the same id. A verifying load would otherwise be undone by the first, which does not check the coordinator's token.
