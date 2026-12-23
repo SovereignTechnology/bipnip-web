@@ -183,7 +183,7 @@ describe('Federation with signed relay events', () => {
     });
 
     it('keeps the orders of two authors apart when they use the same d tag', () => {
-      receive('subscribeBook', orderEvent(keys[0], '10'), orderEvent(keys[1], '20'));
+      receive('subscribeBook', orderEvent(keys[0], '10', 5), orderEvent(keys[1], '20', 5));
       expect(amounts()).toEqual(['10', '20']);
 
       receive('subscribeBookClosed', orderEvent(keys[1], '20', 0, 'canceled'));
