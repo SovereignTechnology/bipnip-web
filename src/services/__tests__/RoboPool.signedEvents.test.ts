@@ -19,6 +19,7 @@ const coordinatorKey = generateSecretKey();
 const coordinator = getPublicKey(coordinatorKey);
 const strangerKey = generateSecretKey();
 const now = (): number => Math.floor(Date.now() / 1000);
+let count = 0;
 
 const orderEvent = (key: Uint8Array, changes: Partial<Event> = {}): Event =>
   JSON.parse(
@@ -27,7 +28,8 @@ const orderEvent = (key: Uint8Array, changes: Partial<Event> = {}): Event =>
         {
           kind: 38383,
           created_at: now(),
-          content: '',
+          // Its own id each time: one that was verified before is not verified again.
+          content: String((count += 1)),
           tags: [
             ['d', 'order'],
             ['s', 'pending'],
