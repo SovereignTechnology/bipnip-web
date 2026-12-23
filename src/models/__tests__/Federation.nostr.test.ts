@@ -71,6 +71,12 @@ const ratingEvent = (rating: string, token: string, ...pubkeys: string[]): Event
 const coordinatorToken = (voter: string): string =>
   Buffer.from(schnorr.sign(new TextEncoder().encode(`${voter}42`), keys[0])).toString('hex');
 
+/** The event with the lower id, which counts, and both in one of the two orders in which they can arrive. */
+const sameSecond = (events: Event[], arrives: string): { lower: Event; arrival: Event[] } => {
+  const [lower, higher] = [...events].sort((a, b) => (a.id < b.id ? -1 : 1));
+  return { lower, arrival: arrives === 'first' ? [lower, higher] : [higher, lower] };
+};
+
 /** A relay that holds `stored`. On `answer` it answers the requests that are still open. */
 const relayWith = (...stored: Event[]) => {
   const asked = new Map<string, Filter>();
@@ -194,6 +200,18 @@ describe('Federation with signed relay events', () => {
       expect(amounts()).toEqual([]);
     });
 
+    it.each(['first', 'last'])(
+      'takes the lower id of two events from the same second when it arrives %s',
+      (arrives) => {
+        const { lower, arrival } = sameSecond(
+          [orderEvent(keys[0], '10'), orderEvent(keys[0], '20')],
+          arrives,
+        );
+        receive('subscribeBook', ...arrival);
+        expect(amounts()).toEqual([lower.tags.find(([name]) => name === 'fa')?.[1]]);
+      },
+    );
+
     it('does not bring a closed order back when the book is loaded again', () => {
       const open = orderEvent(keys[1], '20', 5);
       receive('subscribeBook', orderEvent(keys[0], '10', 5), open);
@@ -280,6 +298,22 @@ describe('Federation with signed relay events', () => {
       );
       expect(Object.values(federation.ratings[first])).toEqual([0.2]);
     });
+
+    it.each(['first', 'last'])(
+      'counts the lower id of two ratings from the same second when it arrives %s',
+      (arrives) => {
+        const voter = generateSecretKey();
+        const { lower, arrival } = sameSecond(
+          ['0.2', '0.6'].map((rating) => ratingOf(voter, 5, rating, 'none', first)),
+          arrives,
+        );
+        federation.loadRatings();
+        receive('subscribeRatings', ...arrival);
+        expect(Object.values(federation.ratings[first]).map(String)).toEqual([
+          lower.tags.find(([name]) => name === 'rating')?.[1],
+        ]);
+      },
+    );
 
     it('counts the newest rating with a valid token once the user asks for it', () => {
       const voter = generateSecretKey();
