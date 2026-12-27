@@ -87,21 +87,84 @@ export function isValidDoc(doc: unknown): doc is FederationDoc {
 // Badge re-application from bundled seed (unchanged)
 // ---------------------------------------------------------------------------
 
-function reapplySeedBadges(doc: FederationDoc): FederationDoc {
+const DISPLAY_ATTRS = ['longAlias', 'identifier', 'description', 'motto', 'color'] as const;
+const CONTACT_ATTRS = [
+  'nostr',
+  'pgp',
+  'fingerprint',
+  'email',
+  'telegram',
+  'reddit',
+  'matrix',
+  'simplex',
+  'twitter',
+  'website',
+] as const;
+
+function defaultBadges(): Record<string, unknown> {
+  return {
+    isFounder: false,
+    donatesToDevFund: 0,
+    hasGoodOpSec: false,
+    hasLargeLimits: false,
+  };
+}
+
+function sanitizeContact(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const src = value as Record<string, unknown>;
+  const out: Record<string, string> = {};
+  for (const k of CONTACT_ATTRS) {
+    if (typeof src[k] === 'string') out[k] = src[k];
+  }
+  return out;
+}
+
+function sanitizePolicies(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const src = value as Record<string, unknown>;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(src)) {
+    if (typeof v === 'string') out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Rebuild a fetched doc from allow-listed fields only: the hashed identity/network fields come
+ * from the doc, while display-only fields (longAlias, description, motto, color, contact,
+ * policies) come from the bundled seed for seed coordinators so a voter cannot swap contacts
+ * under an unchanged canonical hash. Newcomers have no seed entry and keep sanitized fields.
+ */
+export function reapplySeedBadges(doc: FederationDoc): FederationDoc {
   const seed = defaultFederation as unknown as FederationDoc;
   const out: FederationDoc = {};
   for (const [alias, entry] of Object.entries(doc)) {
-    const seedEntry = seed[alias] as Record<string, unknown> | undefined;
-    out[alias] = {
-      ...entry,
-      badges: seedEntry?.badges ?? {
-        isFounder: false,
-        donatesToDevFund: 0,
-        hasGoodOpSec: false,
-        hasLargeLimits: false,
-      },
-      _votedIn: !seedEntry,
-    };
+    const seedEntry = Object.hasOwn(seed, alias)
+      ? (seed[alias] as Record<string, unknown>)
+      : undefined;
+    const rebuilt: Record<string, unknown> = {};
+    for (const k of KEY_ATTRS) rebuilt[k] = entry[k] ?? null;
+    for (const net of ['mainnet', 'testnet'] as const) {
+      const netSrc = (entry[net] as Record<string, unknown> | undefined) ?? {};
+      rebuilt[net] = Object.fromEntries(NET_ATTRS.map((k) => [k, netSrc[k] ?? '']));
+    }
+    const displaySrc = seedEntry ?? entry;
+    for (const k of DISPLAY_ATTRS) {
+      if (typeof displaySrc[k] === 'string') rebuilt[k] = displaySrc[k];
+    }
+    if (seedEntry) {
+      if (seedEntry.contact !== undefined) rebuilt.contact = sanitizeContact(seedEntry.contact);
+      rebuilt.policies = sanitizePolicies(seedEntry.policies);
+      rebuilt.badges = seedEntry.badges ?? defaultBadges();
+    } else {
+      const contact = sanitizeContact(entry.contact);
+      if (contact) rebuilt.contact = contact;
+      rebuilt.policies = sanitizePolicies(entry.policies);
+      rebuilt.badges = defaultBadges();
+    }
+    rebuilt._votedIn = !seedEntry;
+    out[alias] = rebuilt;
   }
   return out;
 }

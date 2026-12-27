@@ -26,6 +26,7 @@ import {
   type FederationDoc,
   type CoordVote,
   fetchAndVerifyDoc,
+  reapplySeedBadges,
 } from '../index';
 import SEED_DOC_IMPORT from '../../../../static/federation.json';
 import { apiClient } from '../../api';
@@ -440,6 +441,32 @@ describe('fetchAndVerifyDoc', () => {
     // reapplySeedBadges wraps the doc — confirm alias is present.
     expect(result).not.toBeNull();
     expect(result![ALIAS_FIRST]).toBeDefined();
+  });
+
+  it('takes display fields from the seed and drops unhashed extras', () => {
+    const alias = 'temple';
+    const seed = (SEED_DOC as Record<string, Record<string, unknown>>)[alias];
+    const base = makeDoc(alias, {
+      longAlias: 'Mutated long alias',
+      description: 'Mutated description',
+      color: '#fff',
+      contact: { website: 'https://evil.example' },
+      policies: { Everything: 'yes' },
+      unknownExtra: 'drop me',
+    });
+    // Display-only mutations do not change the canonical hash.
+    expect(Object.keys(normalizeDoc(base)[alias] as object).sort()).toEqual(
+      Object.keys(normalizeDoc(makeDoc(alias))[alias] as object).sort(),
+    );
+    const result = reapplySeedBadges(base);
+    const entry = result[alias] as Record<string, unknown>;
+    expect(entry.longAlias).toBe(seed.longAlias);
+    expect(entry.description).toBe(seed.description);
+    expect(entry.color).toBe(seed.color);
+    expect(entry.contact).toEqual(seed.contact);
+    expect(entry.policies).toEqual(seed.policies);
+    expect(entry.unknownExtra).toBeUndefined();
+    expect(entry._votedIn).toBe(false);
   });
 
   it('retries a second voter URL when the first returns a fetch error', async () => {

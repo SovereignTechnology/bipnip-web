@@ -1,4 +1,4 @@
-import { nip59, type Event } from 'nostr-tools';
+import { nip59, verifyEvent, type Event } from 'nostr-tools';
 import { Garage, type Coordinator, type Settings } from '../../models';
 import defaultFederation from '../../../static/federation.json';
 import { websocketClient, type WebsocketConnection, WebsocketState } from '../Websocket';
@@ -476,6 +476,7 @@ class RoboPool {
 
     const subscribeBook = 'subscribeBook';
     const subscribeBookClosed = 'subscribeBookClosed';
+    const allowedAuthors = new Set(this.bookAuthors(robosatsOnly));
 
     const handler = (_url: string, messageEvent: MessageEvent): void => {
       const jsonMessage = JSON.parse(messageEvent.data);
@@ -484,8 +485,16 @@ class RoboPool {
 
       if (jsonMessage[0] === 'EVENT') {
         const event: Event = jsonMessage[2];
+        if (
+          !event ||
+          event.kind !== 38383 ||
+          !allowedAuthors.has(event.pubkey) ||
+          !verifyEvent(event)
+        ) {
+          return;
+        }
         const network = event.tags.find((e) => e[0] === 'network');
-        if (network?.[1] === this.network) events.onevent(jsonMessage[2]);
+        if (network?.[1] === this.network) events.onevent(event);
       } else if (jsonMessage[0] === 'EOSE' && jsonMessage[1] === subscribeBook) {
         events.oneose();
       }
@@ -499,6 +508,7 @@ class RoboPool {
   subscribeRatings = (events: RoboPoolEvents, pubkeys?: string[], id?: string): string => {
     // Use the live coordinator list; caller can still pass explicit pubkeys to override.
     const pubkeysFilter = pubkeys ?? [...liveFederationPubkeys];
+    const allowedCoordinators = new Set(pubkeysFilter);
 
     const subscriptionId = `subscribeRatings${id ?? ''}`;
     const sixMonthsAgo = Math.floor(new Date().getTime() / 1000) - 6 * 30 * 24 * 60 * 60;
@@ -514,7 +524,18 @@ class RoboPool {
       if (subscriptionId !== jsonMessage[1]) return;
 
       if (jsonMessage[0] === 'EVENT') {
-        events.onevent(jsonMessage[2]);
+        const event: Event = jsonMessage[2];
+        const coordinator = event?.tags?.find((t) => t[0] === 'p')?.[1];
+        if (
+          !event ||
+          event.kind !== 31986 ||
+          !coordinator ||
+          !allowedCoordinators.has(coordinator) ||
+          !verifyEvent(event)
+        ) {
+          return;
+        }
+        events.onevent(event);
       } else if (jsonMessage[0] === 'EOSE') {
         events.oneose();
       }

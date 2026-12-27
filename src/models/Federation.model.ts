@@ -528,10 +528,12 @@ export class Federation {
     this.roboPool.subscribeBook(robosatsOnly, {
       onevent: (event) => {
         const { dTag, publicOrder, network } = eventToPublicOrder(event);
+        if (!dTag) return;
+        const key = `${event.pubkey}:${dTag}`;
         if (publicOrder && network == this.network) {
-          this.book[dTag] = publicOrder;
+          this.book[key] = publicOrder;
         } else {
-          this.book[dTag] = undefined;
+          this.book[key] = undefined;
         }
       },
       oneose: () => {
@@ -566,7 +568,12 @@ export class Federation {
         const coordinatorPubKey = event.tags.find((t) => t[0] === 'p')?.[1];
         const verified = verify ? verifyCoordinatorToken(event) : true;
 
-        if (verified && coordinatorPubKey) {
+        if (
+          verified &&
+          coordinatorPubKey &&
+          event.kind === 31986 &&
+          Object.hasOwn(this.ratings, coordinatorPubKey)
+        ) {
           const rating = event.tags.find((t) => t[0] === 'rating')?.[1];
           if (rating) {
             if (!this.ratings[coordinatorPubKey]) {
@@ -807,7 +814,11 @@ export class Federation {
   };
 
   getLimits = (shortAlias?: string): LimitList => {
-    let limits = shortAlias ? this.coordinators[shortAlias]?.limits || {} : {};
+    let limits = shortAlias
+      ? Object.hasOwn(this.coordinators, shortAlias)
+        ? this.coordinators[shortAlias]?.limits || {}
+        : {}
+      : {};
     if (Object.keys(limits).length === 0) {
       limits = this.getCoordinators()[0]?.limits;
     }
@@ -824,7 +835,7 @@ export class Federation {
   };
 
   getCoordinator = (shortAlias: string): Coordinator | undefined => {
-    return this.coordinators[shortAlias];
+    return Object.hasOwn(this.coordinators, shortAlias) ? this.coordinators[shortAlias] : undefined;
   };
 
   disableCoordinator = (shortAlias: string): void => {
