@@ -1,9 +1,10 @@
-import { nip59, type Event } from 'nostr-tools';
+import { nip59, type Event, type Filter } from 'nostr-tools';
 import { Garage, type Coordinator, type Settings } from '../../models';
 import defaultFederation from '../../../static/federation.json';
 import { websocketClient, type WebsocketConnection, WebsocketState } from '../Websocket';
 import thirdParties from '../../../static/thirdparties.json';
 import { parseAccountRecoveryEvent } from '../../utils/accountRecovery';
+import isSignedAnswer from '../../utils/signedAnswer';
 
 // Live coordinator pubkeys injected by Federation.model via setFederationPubkeys().
 // Starts from the bundled seed; updated after every successful federation vote.
@@ -91,6 +92,9 @@ class RoboPool {
     { resubscribe: () => void; complete: () => void }
   >();
   private bookSubscription?: BookSubscriptionState;
+  /** What was last asked for under each subscription id of the book: an event has to match its own. */
+  private bookFilters: Record<string, Filter> = {};
+  private readonly ratingHandlers = new Map<string, MessageHandler>();
   private watchdog?: ReturnType<typeof setInterval>;
   private livenessId = 0;
   private spareQueue: string[] = [];
@@ -397,9 +401,9 @@ class RoboPool {
     if (this.bookSubscription) {
       this.ensureMessageHandler(this.bookSubscription.handler);
       this.bookSubscription.events.onresubscribe?.();
-      this.buildBookRequest(this.bookSubscription.robosatsOnly).forEach((request) =>
-        this.sendToSocket(url, request),
-      );
+      // The book is empty now, and this relay may be behind: all of them have to fill it again.
+      // Drop-when: 2027-03-01 (review: RoboSats may do this itself by then)
+      this.sendBookRequest(this.bookSubscription.robosatsOnly);
     }
 
     this.notificationSubscriptions.forEach(({ request, handler }) => {
@@ -440,27 +444,23 @@ class RoboPool {
   private buildBookRequest = (robosatsOnly: boolean): string[] => {
     const authors = this.bookAuthors(robosatsOnly);
     const now = Math.floor(new Date().getTime() / 1000);
-    const requestBook = [
-      'REQ',
-      'subscribeBook',
-      {
+    this.bookFilters = {
+      subscribeBook: {
         authors,
         kinds: [38383],
         '#s': ['pending'],
         since: now - BOOK_BACKFILL_SECONDS,
       },
-    ];
-    const requestClosed = [
-      'REQ',
-      'subscribeBookClosed',
-      {
+      subscribeBookClosed: {
         authors,
         kinds: [38383],
         '#s': ['success', 'canceled', 'in-progress', 'expired'],
         since: now - BOOK_CLOSED_BACKFILL_SECONDS,
       },
-    ];
-    return [JSON.stringify(requestBook), JSON.stringify(requestClosed)];
+    };
+    return Object.entries(this.bookFilters).map(([id, filter]) =>
+      JSON.stringify(['REQ', id, filter]),
+    );
   };
 
   private sendBookRequest = (robosatsOnly: boolean): void => {
@@ -484,8 +484,9 @@ class RoboPool {
 
       if (jsonMessage[0] === 'EVENT') {
         const event: Event = jsonMessage[2];
+        if (!isSignedAnswer(this.bookFilters[jsonMessage[1]], event)) return;
         const network = event.tags.find((e) => e[0] === 'network');
-        if (network?.[1] === this.network) events.onevent(jsonMessage[2]);
+        if (network?.[1] === this.network) events.onevent(event);
       } else if (jsonMessage[0] === 'EOSE' && jsonMessage[1] === subscribeBook) {
         events.oneose();
       }
@@ -502,30 +503,31 @@ class RoboPool {
 
     const subscriptionId = `subscribeRatings${id ?? ''}`;
     const sixMonthsAgo = Math.floor(new Date().getTime() / 1000) - 6 * 30 * 24 * 60 * 60;
-    const requestRatings = [
-      'REQ',
-      subscriptionId,
-      { kinds: [31986], '#p': pubkeysFilter, since: sixMonthsAgo },
-    ];
+    const filter: Filter = { kinds: [31986], '#p': pubkeysFilter, since: sixMonthsAgo };
+    const requestRatings = ['REQ', subscriptionId, filter];
 
-    this.messageHandlers.push((_url: string, messageEvent: MessageEvent) => {
+    const handler: MessageHandler = (url, messageEvent) => {
       const jsonMessage = JSON.parse(messageEvent.data);
 
       if (subscriptionId !== jsonMessage[1]) return;
 
       if (jsonMessage[0] === 'EVENT') {
-        events.onevent(jsonMessage[2]);
+        if (isSignedAnswer(filter, jsonMessage[2])) events.onevent(jsonMessage[2]);
       } else if (jsonMessage[0] === 'EOSE') {
+        // Only this relay is done: the others may still have ratings to send.
+        // Drop-when: 2027-03-01 (review: RoboSats may do this itself by then)
+        this.sendToSocket(url, JSON.stringify(['CLOSE', subscriptionId]));
         events.oneose();
       }
-    });
+    };
+    // A second load uses the same id: the first handler would go on accepting what the second refuses.
+    const previous = this.ratingHandlers.get(subscriptionId);
+    if (previous) this.removeMessageHandler(previous);
+    this.ratingHandlers.set(subscriptionId, handler);
+    this.messageHandlers.push(handler);
     this.sendMessage(JSON.stringify(requestRatings));
 
     return subscriptionId;
-  };
-
-  closeSubscription = (subscriptionId: string): void => {
-    this.sendMessage(JSON.stringify(['CLOSE', subscriptionId]));
   };
 
   clearNotificationSubscriptions = (): void => {

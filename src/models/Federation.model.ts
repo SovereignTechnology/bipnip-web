@@ -1,3 +1,4 @@
+import { type Event } from 'nostr-tools';
 import {
   Coordinator,
   type Exchange,
@@ -28,6 +29,18 @@ import { systemClient } from '../services/System';
 import { fetchDevFundProfiles } from '../services/DevFundProfile';
 
 type FederationHooks = 'onFederationUpdate';
+
+/** What decides which of two events counts. */
+type Stamp = Pick<Event, 'created_at' | 'id'>;
+
+const stampOf = ({ created_at, id }: Event): Stamp => ({ created_at, id });
+
+/** Whether `last` counts and `event` does not: the later one does, or the lower id of two from the same second (NIP-01). */
+// Drop-when: 2027-03-01 (review: RoboSats may do this itself by then)
+const isSuperseded = (event: Stamp, last?: Stamp): boolean =>
+  last !== undefined &&
+  (event.created_at < last.created_at ||
+    (event.created_at === last.created_at && event.id > last.id));
 
 /** Per-coordinator request timeout for the generic initialization phase.
  *  Keeps parity with the old DevFund PROBE_TIMEOUT (15 s).
@@ -498,6 +511,9 @@ export class Federation {
     this.book = {};
     this.exchange.loadingCache = this.roboPool.relays.length;
     this.network = settings.network ?? 'mainnet';
+    // The pool drops the orders of every other network.
+    // Drop-when: 2027-03-01 (review: RoboSats may do this itself by then)
+    this.roboPool.network = this.network;
 
     const coordinators = Object.values(this.coordinators);
     coordinators.forEach((c) => {
@@ -524,14 +540,25 @@ export class Federation {
     }
   };
 
+  /**
+   * When the last event of each order was signed. A relay may send an older one after a newer one, also
+   * after the book was loaded again.
+   */
+  private readonly signedAt = new Map<string, Stamp>();
+
   loadBookNostr = (robosatsOnly: boolean): void => {
     this.roboPool.subscribeBook(robosatsOnly, {
       onevent: (event) => {
         const { dTag, publicOrder, network } = eventToPublicOrder(event);
+        // A `d` tag is unique only per author and network: RoboSats makes it from the order number.
+        const key = `${event.pubkey}:${network}:${dTag}`;
+        if (isSuperseded(event, this.signedAt.get(key))) return;
+        this.signedAt.set(key, stampOf(event));
+
         if (publicOrder && network == this.network) {
-          this.book[dTag] = publicOrder;
+          this.book[key] = publicOrder;
         } else {
-          this.book[dTag] = undefined;
+          this.book[key] = undefined;
         }
       },
       oneose: () => {
@@ -545,6 +572,10 @@ export class Federation {
     });
   };
 
+  /** When each voter's rating of a coordinator was signed. An older one may arrive after it. */
+  // Drop-when: 2027-03-01 (review: RoboSats may do this itself by then)
+  private readonly ratedAt = new Map<string, Stamp>();
+
   loadRatings = (verify: boolean = false): void => {
     if (this.ratingsLoaded && !verify) {
       return;
@@ -554,6 +585,7 @@ export class Federation {
 
     if (verify) {
       this.ratings = {};
+      this.ratedAt.clear();
       this.coordinatorsRatingInit();
     }
 
@@ -561,24 +593,29 @@ export class Federation {
       this.ratingsLoaded = true;
     }
 
-    const subscriptionId = this.roboPool.subscribeRatings({
+    this.roboPool.subscribeRatings({
       onevent: (event) => {
+        // The first `p` is the coordinator rated here; the relay's filter matches any `p` of the event.
         const coordinatorPubKey = event.tags.find((t) => t[0] === 'p')?.[1];
-        const verified = verify ? verifyCoordinatorToken(event) : true;
+        const known = this.getCoordinators().some((c) => c.nostrHexPubkey === coordinatorPubKey);
+        const rating = parseFloat(event.tags.find((t) => t[0] === 'rating')?.[1] ?? '');
 
-        if (verified && coordinatorPubKey) {
-          const rating = event.tags.find((t) => t[0] === 'rating')?.[1];
-          if (rating) {
-            if (!this.ratings[coordinatorPubKey]) {
-              this.ratings[coordinatorPubKey] = {};
-            }
-            this.ratings[coordinatorPubKey][event.pubkey] = parseFloat(rating);
-            this.triggerHook('onFederationUpdate');
-          }
+        if (!coordinatorPubKey || !known || !(rating >= 0 && rating <= 1)) return;
+
+        const vote = `${coordinatorPubKey}:${event.pubkey}`;
+        const last = this.ratedAt.get(vote);
+        // The same rating from another relay: its token was checked when it first arrived.
+        if (last?.id === event.id || isSuperseded(event, last)) return;
+        if (verify && !verifyCoordinatorToken(event)) return;
+        this.ratedAt.set(vote, stampOf(event));
+
+        if (!this.ratings[coordinatorPubKey]) {
+          this.ratings[coordinatorPubKey] = {};
         }
+        this.ratings[coordinatorPubKey][event.pubkey] = rating;
+        this.triggerHook('onFederationUpdate');
       },
       oneose: () => {
-        this.roboPool.closeSubscription(subscriptionId);
         this.triggerHook('onFederationUpdate');
       },
     });

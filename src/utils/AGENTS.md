@@ -33,6 +33,7 @@ One subdirectory: `crypto/`.
 | `prettyNumbers.ts`     | `prettyNumbers`, `pn`                                                                                                                                                                                                                                                    | Human-readable number formatting                                                                                                                             |
 | `saveFile.ts`          | `saveFile`                                                                                                                                                                                                                                                               | Browser file-save helper                                                                                                                                     |
 | `settings.ts`          | `getSettings`, `getClientType`                                                                                                                                                                                                                                           | Reads `window.RobosatsSettings`, returns typed Settings                                                                                                      |
+| `signedAnswer.ts`      | `isSignedAnswer`                                                                                                                                                                                                                                                         | Whether a relay's event answers our filter and carries its author's signature; `RoboPool` checks the book and the ratings with it                            |
 | `statusBadgeColor.ts`  | `statusBadgeColor`                                                                                                                                                                                                                                                       | Maps `Order.Status` → MUI badge colour                                                                                                                       |
 | `stringToInteger.ts`   | `stringToInteger`                                                                                                                                                                                                                                                        | Deterministic string → integer hash                                                                                                                          |
 | `theme.ts`             | `getRobosatsTheme`                                                                                                                                                                                                                                                       | MUI theme factory                                                                                                                                            |
@@ -73,7 +74,9 @@ Two exports:
 - **`eventToPublicOrder(event)` (default)** — parses Nostr kind 38383 NIP-69 order events
   into frontend `Order` objects. Called by `FederationContext` when
   `settings.connection === 'nostr'`. Tag mapping must stay in sync with
-  `api/nostr.py`'s event construction.
+  `api/nostr.py`'s event construction. An order past its `expiration` tag is read as closed
+  (`publicOrder: null`), by the user's clock: one that is N minutes fast leaves out an order
+  loaded in its last N minutes, one that is N minutes slow takes it up to N minutes longer.
 - **`verifyCoordinatorToken(event)`** — schnorr-verifies a kind 31986 coordinator-rating
   event signature. Reads `sig` tag (coordinator schnorr signature), `d` tag
   (`{alias}:{orderId}`), and `p` tag (coordinator pubkey); verifies
@@ -199,8 +202,8 @@ transmitted as base91). Must remain in sync with backend `api/utils.py`
   the embedded Tor SOCKS proxy; using clearnet URLs bypasses it and leaks traffic.
 - **`nostr.ts` tag mapping must mirror `api/nostr.py`** — a mismatch silently drops
   orders from the book (they parse as missing required fields).
-- **`verifyCoordinatorToken` is opt-in by default** — `loadRatings(verify=false)` trusts
-  the relay's own author filter for performance on Tor. Structural sybil resistance comes
+- **`verifyCoordinatorToken` is opt-in by default** — `loadRatings(verify=false)` checks
+  that the voter signed the event, but not the token, for performance on Tor. Structural sybil resistance comes
   from two Nostr protocol properties: (1) kind 31986 is a **replaceable event** — the relay
   keeps only the latest per `pubkey + d-tag`, so each robot can submit at most one rating
   per `{shortAlias}:{orderId}`; (2) the `sig` tag embeds the **coordinator's own schnorr

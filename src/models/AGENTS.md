@@ -167,11 +167,11 @@ Seeded to empty maps by `coordinatorsRatingInit()` (called on init and on `addCo
 
 - Subscribes to Nostr kind 31986 events via `RoboPool.subscribeRatings` with a
   6-month rolling window (`since: now - 6×30×24×60×60`).
-- `onevent` callback: extracts coordinator pubkey (`p` tag) and rating (`rating` tag);
-  if `verify=true`, calls `verifyCoordinatorToken(event)` (schnorr-verify); if
-  `verify=false`, trusts the event without checking. Stores one vote per voter pubkey
-  (last event wins if a voter re-rates).
-- `oneose`: closes the subscription, triggers UI update.
+- `onevent` callback: extracts coordinator pubkey (first `p` tag, which must be one of
+  ours) and rating (`rating` tag, 0–1); if `verify=true`, also calls
+  `verifyCoordinatorToken(event)` (schnorr-verify). Stores one vote per voter pubkey
+  (the newest `created_at` wins if a voter re-rates, in whatever order the events arrive).
+- `oneose`: triggers UI update; `RoboPool` closes the subscription at the relay that answered.
 - Guards against duplicate subscriptions: if `ratingsLoaded` is true and `verify=false`,
   returns early (ratings already loaded; re-fetch only when verifying).
 
