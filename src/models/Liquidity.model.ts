@@ -67,6 +67,8 @@ export interface Book {
   instances_silent: string[];
   relays_down: string[];
   records_failed?: string;
+  /** False when a relay gave fewer outcomes than it holds. An older agent does not say. */
+  records_complete?: boolean;
 }
 
 /** A lease's numbers. */

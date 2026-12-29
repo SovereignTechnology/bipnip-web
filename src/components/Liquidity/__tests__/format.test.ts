@@ -4,6 +4,7 @@
 
 import {
   blocks,
+  bookWarnings,
   leaseFee,
   mergeRun,
   pricePerMillionPerBlock,
@@ -14,7 +15,7 @@ import {
   shortKey,
   wholeNumber,
 } from '../format';
-import type { Run } from '../../../models/Liquidity.model';
+import type { Book, Run } from '../../../models/Liquidity.model';
 
 describe('Liquidity numbers', () => {
   it('writes satoshi, blocks and keys for a table', () => {
@@ -55,6 +56,27 @@ describe('Liquidity numbers', () => {
       '3 kept, 2 peers, 1 closed early',
     );
     expect(record({ ...empty, kept: 1, counterparties: 1, subjects: 1 })).toBe('1 kept, 1 peer');
+  });
+
+  it('says what is missing from a book', () => {
+    const t = (text: string): string => text;
+    const whole: Book = { orders: [], instances_silent: [], relays_down: [] };
+    expect(bookWarnings(whole, t)).toEqual([]);
+    expect(bookWarnings({ ...whole, records_complete: true }, t)).toEqual([]);
+    expect(bookWarnings({ ...whole, records_complete: false }, t)).toEqual([
+      'Not all records could be read, so a seller may look better than it is.',
+    ]);
+    const poor: Book = {
+      orders: [],
+      instances_silent: ['ab'.repeat(32), 'cd'.repeat(32)],
+      relays_down: ['wss://one', 'wss://two'],
+      records_failed: 'no relay answered',
+    };
+    expect(bookWarnings(poor, t).join(' ')).toBe(
+      'Instances with nothing on the relays abababab…abab, cdcdcdcd…cdcd. ' +
+        'Relays down wss://one, wss://two. ' +
+        'Records could not be read no relay answered',
+    );
   });
 
   it('reads only whole numbers from a field', () => {

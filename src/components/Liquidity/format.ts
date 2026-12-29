@@ -1,7 +1,7 @@
 // bipnip: how the Liquidity tab writes the agent's numbers. Pure, so it is tested apart from the
 // components (`__tests__/format.test.ts`).
 
-import type { LeaseOrder, NodeRecord, Rules, Run } from '../../models/Liquidity.model';
+import type { Book, LeaseOrder, NodeRecord, Rules, Run } from '../../models/Liquidity.model';
 
 /** Blocks in a day, on average. */
 export const BLOCKS_PER_DAY = 144;
@@ -61,6 +61,25 @@ export function record(value: NodeRecord | undefined): string {
   if (value.unpaid > 0) parts.push(`${value.unpaid} unpaid`);
   if (value.disputed > 0) parts.push(`${value.disputed} disputed`);
   return parts.join(', ');
+}
+
+/** What is missing from a book, a sentence each; empty when everything was read. */
+export function bookWarnings(book: Book, t: (text: string) => string): string[] {
+  const warnings: string[] = [];
+  if (book.instances_silent.length > 0) {
+    const silent = book.instances_silent.map(shortKey).join(', ');
+    warnings.push(`${t('Instances with nothing on the relays')} ${silent}.`);
+  }
+  if (book.relays_down.length > 0) {
+    warnings.push(`${t('Relays down')} ${book.relays_down.join(', ')}.`);
+  }
+  if (book.records_failed !== undefined) {
+    warnings.push(`${t('Records could not be read')} ${book.records_failed}`);
+  }
+  if (book.records_complete === false) {
+    warnings.push(t('Not all records could be read, so a seller may look better than it is.'));
+  }
+  return warnings;
 }
 
 /** A lease's whole fee at `capacity`, as the agent computes it: base + capacity × ppm / 10⁶. */
