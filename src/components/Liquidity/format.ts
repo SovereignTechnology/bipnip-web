@@ -74,7 +74,7 @@ export function bookWarnings(book: Book, t: (text: string) => string): string[] 
     warnings.push(`${t('Relays down')} ${book.relays_down.join(', ')}.`);
   }
   if (book.records_failed !== undefined) {
-    warnings.push(`${t('Records could not be read')} ${book.records_failed}`);
+    warnings.push(`${t('Records could not be read')} ${book.records_failed}.`);
   }
   if (book.records_complete === false) {
     warnings.push(t('Not all records could be read, so a seller may look better than it is.'));

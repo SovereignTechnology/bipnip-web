@@ -71,11 +71,13 @@ describe('Liquidity numbers', () => {
       instances_silent: ['ab'.repeat(32), 'cd'.repeat(32)],
       relays_down: ['wss://one', 'wss://two'],
       records_failed: 'no relay answered',
+      records_complete: false,
     };
     expect(bookWarnings(poor, t).join(' ')).toBe(
       'Instances with nothing on the relays abababab…abab, cdcdcdcd…cdcd. ' +
         'Relays down wss://one, wss://two. ' +
-        'Records could not be read no relay answered',
+        'Records could not be read no relay answered. ' +
+        'Not all records could be read, so a seller may look better than it is.',
     );
   });
 
