@@ -74,7 +74,10 @@ export function bookWarnings(book: Book, t: (text: string) => string): string[] 
     warnings.push(`${t('Relays down')} ${book.relays_down.join(', ')}.`);
   }
   if (book.records_failed !== undefined) {
-    warnings.push(`${t('Records could not be read')} ${book.records_failed}.`);
+    // It ends in the agent's own words. A full stop only parts it from the sentence that follows.
+    const failed = `${t('Records could not be read')} ${book.records_failed}`;
+    const parted = book.records_complete === false && !failed.endsWith('.');
+    warnings.push(parted ? `${failed}.` : failed);
   }
   if (book.records_complete === false) {
     warnings.push(t('Not all records could be read, so a seller may look better than it is.'));

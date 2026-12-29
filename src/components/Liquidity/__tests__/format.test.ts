@@ -79,6 +79,11 @@ describe('Liquidity numbers', () => {
         'Records could not be read no relay answered. ' +
         'Not all records could be read, so a seller may look better than it is.',
     );
+    // An older agent says only this, and the text may bring its own full stop.
+    const old: Book = { ...whole, records_failed: 'no relay answered' };
+    expect(bookWarnings(old, t)).toEqual(['Records could not be read no relay answered']);
+    const ended: Book = { ...poor, records_failed: 'No relay answered.' };
+    expect(bookWarnings(ended, t)[2]).toBe('Records could not be read No relay answered.');
   });
 
   it('reads only whole numbers from a field', () => {
