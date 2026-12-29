@@ -33,6 +33,7 @@ import type {
 import AnswerNotice from './AnswerNotice';
 import {
   blocks,
+  bookWarnings,
   leaseFee,
   pricePerMillionPerBlock,
   record,
@@ -190,6 +191,7 @@ const BookTab = ({ canTrade, ownNode }: Props): React.JSX.Element => {
 
   const leases = (book?.orders ?? []).filter((o): o is LeaseOrder => o.kind === 'lease');
   const rings = (book?.orders ?? []).filter((o): o is RingOrder => o.kind === 'ring');
+  const warnings = book === undefined ? [] : bookWarnings(book, (text) => t(text));
   const takeButton = (order: LiquidityOrder, label: string): React.JSX.Element => (
     <Tooltip title={canTrade ? '' : t('This page was paired to look only')}>
       <span>
@@ -225,18 +227,11 @@ const BookTab = ({ canTrade, ownNode }: Props): React.JSX.Element => {
         </Button>
       </Box>
       {problem !== undefined && <Alert severity='error'>{problem}</Alert>}
-      {book !== undefined &&
-        (book.instances_silent.length > 0 ||
-          book.relays_down.length > 0 ||
-          book.records_failed !== undefined) && (
-          <Alert severity='warning' sx={{ my: 1 }}>
-            {book.instances_silent.length > 0 &&
-              `${t('Instances with nothing on the relays')} ${book.instances_silent.map(shortKey).join(', ')}. `}
-            {book.relays_down.length > 0 && `${t('Relays down')} ${book.relays_down.join(', ')}. `}
-            {book.records_failed !== undefined &&
-              `${t('Records could not be read')} ${book.records_failed}`}
-          </Alert>
-        )}
+      {warnings.length > 0 && (
+        <Alert severity='warning' sx={{ my: 1 }}>
+          {warnings.join(' ')}
+        </Alert>
+      )}
 
       <Typography variant='h6' sx={{ mt: 2 }}>
         {t('Leases')}
